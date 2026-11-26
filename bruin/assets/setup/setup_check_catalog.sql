@@ -583,11 +583,11 @@ VALUES
      'SAP_EXPORT_CRHD (ARBPL + WERKS); file ERP dopo la trascodifica SAP_TRASCO_CDLAV','Error','SAP_REF',TRUE,NOW()),
 
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
-    ('CK801','Clienti: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
-     'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc','TAXNUM(*)',
+    ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
+     'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
      'VIES (ec.europa.eu) | HMRC API v2 (api.service.hmrc.gov.uk)','Error','EXT_REF',FALSE,NOW()),
 
-    ('CK802','Clienti: riepilogo della verifica online delle partite IVA (CK801)',
+    ('CK802','Clienti e destinatari merci: riepilogo della verifica online delle partite IVA (CK801)',
      'BP','stg.check_vat_vies','check_status',
      'stg.check_vat_vies (output CK801)','Error','EXT_REF',FALSE,NOW()),
 

@@ -175,6 +175,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_cust_taxnumbers_zbp_codicifisc_stg"
     ON stg."S_CUST_TAXNUMBERS#ZBP-CodiciFisc_STG" ("KUNNR(k/*)", "TAXTYPE(k/*)");
 
 -- =============================================================================
+-- stg."S_CUST_TAXNUMBERS#ZDM-CodiciFisc_STG" — eccezioni ai codici fiscali dei
+-- destinatari merci dei clienti (flusso DM06-02a), stessa gestione della tabella
+-- dei clienti qui sopra (KUNNR + TAXTYPE identificano la riga, colonne *_out con
+-- i valori corretti, _status = 'DELETED' esclude la riga). Usata da
+-- prd.merge_taxnumbers_dest_merci e da CK801/CK802 (P.IVA effettiva).
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS stg."S_CUST_TAXNUMBERS#ZDM-CodiciFisc_STG" (
+    "KUNNR(k/*)"    TEXT,
+    "TAXTYPE(k/*)"  TEXT,
+    "TAXNUM(*)"     TEXT,
+    "TAXTYPE(k/*)_out" TEXT,
+    "TAXNUM(*)_out" TEXT,
+    "_status"       TEXT DEFAULT 'EXISTS',
+    "_source"       TEXT,
+    "_loaded_at"    TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_cust_taxnumbers_zdm_codicifisc_stg"
+    ON stg."S_CUST_TAXNUMBERS#ZDM-CodiciFisc_STG" ("KUNNR(k/*)", "TAXTYPE(k/*)");
+
+-- =============================================================================
 -- stg."S_SUPPL_TAXNUMBERS#ZBP_CodiciFisc_STG" — eccezioni ai codici fiscali dei
 -- fornitori, stessa gestione della tabella dei clienti qui sopra (LIFNR + TAXTYPE
 -- identificano la riga, colonne *_out con i valori corretti). Usata da

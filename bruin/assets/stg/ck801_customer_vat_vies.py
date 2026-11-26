@@ -4,12 +4,15 @@ type: python
 depends:
   - stg.clean_check_results
 description: >
-  CK801 — EXT_REF: Clienti: verifica validità Partita IVA EU/UK
+  CK801 — EXT_REF: Clienti e destinatari merci: verifica validità Partita IVA EU/UK
   tramite servizi esterni (VIES SOAP + HMRC API v2).
-  Legge da raw."S_CUST_TAXNUMBERS#ZBP-CodiciFisc" i record con
+  Legge da raw."S_CUST_TAXNUMBERS#ZBP-CodiciFisc" (clienti) e
+  raw."S_CUST_TAXNUMBERS#ZDM-CodiciFisc" (destinatari merci) i record con
   TAXTYPE che termina in '0' (= P.IVA CEE), con TAXTYPE e P.IVA effettivi: quelli
-  corretti a mano in stg."S_CUST_TAXNUMBERS#ZBP-CodiciFisc_STG" (colonne *_out) se
+  corretti a mano nelle rispettive tabelle stg."<tabella>_STG" (colonne *_out) se
   valorizzati (stessa regola del merge verso prd; righe STG DELETED escluse).
+  Clienti e destinatari merci sono registrati entrambi come entity_type 'customer'
+  (codici KUNNR distinti).
   Routing per paese:
     - EU (AT,BE,DE,IT,...,XI): WS VIES (SOAP, Commissione Europea)
     - GB (UK mainland):        HMRC API v2 (OAuth2 client_credentials)
@@ -56,8 +59,11 @@ log = logging.getLogger("ck801")
 # Costanti
 # ---------------------------------------------------------------------------
 CHECK_ID     = "CK801"
-SOURCE_TABLE = "S_CUST_TAXNUMBERS#ZBP-CodiciFisc"
-STG_TABLE    = "S_CUST_TAXNUMBERS#ZBP-CodiciFisc_STG"   # eccezioni inserite a mano
+# Tabelle dei codici fiscali verificate: (tabella raw, tabella STG con le eccezioni inserite a mano)
+SOURCES = [
+    ("S_CUST_TAXNUMBERS#ZBP-CodiciFisc", "S_CUST_TAXNUMBERS#ZBP-CodiciFisc_STG"),   # clienti
+    ("S_CUST_TAXNUMBERS#ZDM-CodiciFisc", "S_CUST_TAXNUMBERS#ZDM-CodiciFisc_STG"),   # destinatari merci
+]
 CATEGORY     = "BP"
 
 VIES_WSDL = "https://ec.europa.eu/taxation_customs/vies/checkVatService.wsdl"
@@ -483,31 +489,43 @@ def main():
             if cleaned:
                 log.info(f"Rimossi {cleaned} record CACHED customer residui da run precedenti.")
 
-            # 3. Leggi VAT customer da raw, con la P.IVA corretta in STG se presente
-            cur.execute("SELECT to_regclass(%s)", (f'stg."{STG_TABLE}"',))
-            if cur.fetchone()[0] is not None:
-                effective = f'''
-                    SELECT raw."KUNNR(k/*)",
-                           COALESCE(NULLIF(TRIM(stg."TAXTYPE(k/*)_out"), ''), raw."TAXTYPE(k/*)") AS "TAXTYPE(k/*)",
-                           COALESCE(NULLIF(TRIM(stg."TAXNUM(*)_out"), ''), raw."TAXNUM(*)") AS taxnum,
-                           raw."_source",
-                           COALESCE(stg."_status", '') AS stg_status
-                    FROM raw."{SOURCE_TABLE}" raw
-                    LEFT JOIN stg."{STG_TABLE}" stg
-                      ON stg."KUNNR(k/*)" = raw."KUNNR(k/*)" AND stg."TAXTYPE(k/*)" = raw."TAXTYPE(k/*)"
-                '''
-            else:
-                effective = f'''
-                    SELECT "KUNNR(k/*)", "TAXTYPE(k/*)", "TAXNUM(*)" AS taxnum, "_source", '' AS stg_status
-                    FROM raw."{SOURCE_TABLE}"
-                '''
+            # 3. Leggi le VAT di clienti e destinatari merci da raw, con la P.IVA corretta
+            #    in STG se presente
+            effective = []
+            for source_table, stg_table in SOURCES:
+                cur.execute("SELECT to_regclass(%s), to_regclass(%s)",
+                            (f'raw."{source_table}"', f'stg."{stg_table}"'))
+                has_raw, has_stg = cur.fetchone()
+                if has_raw is None:
+                    log.warning(f"raw.{source_table} non presente — saltata.")
+                    continue
+                if has_stg is not None:
+                    effective.append(f'''
+                        SELECT raw."KUNNR(k/*)",
+                               COALESCE(NULLIF(TRIM(stg."TAXTYPE(k/*)_out"), ''), raw."TAXTYPE(k/*)") AS "TAXTYPE(k/*)",
+                               COALESCE(NULLIF(TRIM(stg."TAXNUM(*)_out"), ''), raw."TAXNUM(*)") AS taxnum,
+                               raw."_source",
+                               COALESCE(stg."_status", '') AS stg_status
+                        FROM raw."{source_table}" raw
+                        LEFT JOIN stg."{stg_table}" stg
+                          ON stg."KUNNR(k/*)" = raw."KUNNR(k/*)" AND stg."TAXTYPE(k/*)" = raw."TAXTYPE(k/*)"
+                    ''')
+                else:
+                    effective.append(f'''
+                        SELECT "KUNNR(k/*)", "TAXTYPE(k/*)", "TAXNUM(*)" AS taxnum, "_source", '' AS stg_status
+                        FROM raw."{source_table}"
+                    ''')
+            if not effective:
+                print(f"[SKIP] {CHECK_ID} — nessuna tabella dei codici fiscali dei clienti in raw")
+                return
             cur.execute(f"""
-                SELECT "KUNNR(k/*)" AS entity_id, "TAXTYPE(k/*)" AS taxtype, taxnum, "_source" AS zip_source
-                FROM ({effective}) e
+                SELECT DISTINCT "KUNNR(k/*)" AS entity_id, "TAXTYPE(k/*)" AS taxtype, taxnum, "_source" AS zip_source
+                FROM ({" UNION ALL ".join(effective)}) e
                 WHERE "TAXTYPE(k/*)" LIKE '%0'
                   AND stg_status <> 'DELETED'
                   AND taxnum IS NOT NULL
                   AND TRIM(taxnum) <> ''
+                ORDER BY 1, 2
             """)
             raw_rows = cur.fetchall()
             log.info(f"Record VAT customer da elaborare: {len(raw_rows)}")

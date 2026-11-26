@@ -4,13 +4,15 @@ type: pg.sql
 depends:
   - stg.ck801_customer_vat_vies
 description: >
-  CK802 — EXT_REF: Clienti: sintesi verifica P.IVA EU/UK.
-  Per ogni P.IVA presente oggi in raw."S_CUST_TAXNUMBERS#ZBP-CodiciFisc" (TAXTYPE '%0'),
-  con TAXTYPE e P.IVA corretti in stg."S_CUST_TAXNUMBERS#ZBP-CodiciFisc_STG" (*_out) se valorizzati (righe STG
-  DELETED escluse, stessa regola del merge verso prd),
+  CK802 — EXT_REF: Clienti e destinatari merci: sintesi verifica P.IVA EU/UK.
+  Per ogni P.IVA presente oggi in raw."S_CUST_TAXNUMBERS#ZBP-CodiciFisc" (clienti) e
+  raw."S_CUST_TAXNUMBERS#ZDM-CodiciFisc" (destinatari merci) (TAXTYPE '%0'),
+  con TAXTYPE e P.IVA corretti nelle rispettive tabelle stg."<tabella>_STG" (*_out) se valorizzati
+  (righe STG DELETED escluse, stessa regola del merge verso prd),
   prende l'ultimo esito reale in stg.check_vat_vies (scritto da CK801, anche
   in un run precedente: i risultati riusati dalla cache non vengono riscritti)
-  e scrive una riga in stg.check_results per ogni record anomalo:
+  e scrive una riga in stg.check_results per ogni record anomalo (source_table = tabella
+  dei clienti o dei destinatari merci):
     - INVALID           → status 'Error'
     - ERROR             → status 'Error' (servizio VIES/HMRC irraggiungibile)
     - GB_NO_CREDENTIALS → status 'Warning' (credenziali HMRC non configurate)
@@ -25,6 +27,7 @@ INSERT INTO stg.check_results (
 WITH vat_effettive AS (
     -- TAXTYPE e P.IVA effettivi: quelli corretti in STG (*_out) se valorizzati, altrimenti quelli dell'ERP
     SELECT
+        'S_CUST_TAXNUMBERS#ZBP-CodiciFisc' AS source_table,
         raw."KUNNR(k/*)",
         COALESCE(NULLIF(TRIM(stg."TAXTYPE(k/*)_out"), ''), raw."TAXTYPE(k/*)") AS "TAXTYPE(k/*)",
         COALESCE(NULLIF(TRIM(stg."TAXNUM(*)_out"), ''), raw."TAXNUM(*)") AS taxnum,
@@ -33,10 +36,23 @@ WITH vat_effettive AS (
     LEFT JOIN stg."S_CUST_TAXNUMBERS#ZBP-CodiciFisc_STG" stg
       ON stg."KUNNR(k/*)" = raw."KUNNR(k/*)" AND stg."TAXTYPE(k/*)" = raw."TAXTYPE(k/*)"
     WHERE COALESCE(stg."_status", '') <> 'DELETED'
+    UNION ALL
+    -- Destinatari merci dei clienti (flusso DM06-02a)
+    SELECT
+        'S_CUST_TAXNUMBERS#ZDM-CodiciFisc',
+        raw."KUNNR(k/*)",
+        COALESCE(NULLIF(TRIM(stg."TAXTYPE(k/*)_out"), ''), raw."TAXTYPE(k/*)"),
+        COALESCE(NULLIF(TRIM(stg."TAXNUM(*)_out"), ''), raw."TAXNUM(*)"),
+        raw."_source"
+    FROM raw."S_CUST_TAXNUMBERS#ZDM-CodiciFisc" raw
+    LEFT JOIN stg."S_CUST_TAXNUMBERS#ZDM-CodiciFisc_STG" stg
+      ON stg."KUNNR(k/*)" = raw."KUNNR(k/*)" AND stg."TAXTYPE(k/*)" = raw."TAXTYPE(k/*)"
+    WHERE COALESCE(stg."_status", '') <> 'DELETED'
 ),
 vat_attuali AS (
     -- Stessa normalizzazione di normalize_taxnum() in CK801: CC + numero senza spazi, punti, trattini
     SELECT DISTINCT
+        e.source_table,
         e."KUNNR(k/*)"                                      AS entity_id,
         CASE
             WHEN regexp_replace(UPPER(e.taxnum), '[[:space:].-]', '', 'g')
@@ -60,7 +76,7 @@ ultimo_esito AS (
     ORDER BY entity_id, vat_number, created_at DESC
 )
 SELECT
-    'S_CUST_TAXNUMBERS#ZBP-CodiciFisc'           AS source_table,
+    a.source_table                               AS source_table,
     'BP'                                         AS category,
     a.entity_id                                  AS object_key,
     'CK802'                                      AS check_id,

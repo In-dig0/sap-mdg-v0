@@ -7,6 +7,8 @@ description: >
   - _source e _loaded_at da raw
   - _status esclusa
   - Record stg con _status='DELETED' esclusi dal JOIN
+  - Eccezioni in stg."S_CUST_TAXNUMBERS#ZDM-CodiciFisc_STG" (inserite a mano, pagina Modifica
+    Tabelle): colonne "TAXTYPE(k/*)_out" e "TAXNUM(*)_out" con i valori corretti
   - Filtro VIES: se un destinatario merci ha is_eu=true e vies_valid=false
     in stg.check_vat_vies, i suoi record TAXTYPE LIKE '%0' vengono esclusi da prd
   Strategia: DROP + CREATE ad ogni run (full refresh).
