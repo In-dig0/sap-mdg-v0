@@ -247,6 +247,14 @@ tab_controllo, tab_backup = st.tabs(["📋 Controllo", "💾 Import / Export"])
 # TAB 1 — Controllo
 # ===========================================================================
 # Le uscite anticipate usano return (non st.stop()) per non bloccare il tab Import / Export.
+# Filtri per stato del controllo: nome -> maschera sul DataFrame del catalogo
+STATE_FILTERS = {
+    "Attivi":   lambda d: d["is_active"].astype(bool),
+    "Inattivi": lambda d: ~d["is_active"].astype(bool),
+    "Escludono dall'output": lambda d: d["is_active"].astype(bool) & d["exclude_output"].astype(bool),
+}
+
+
 def render_tab_controllo():
 
     # Verifica anticipata che la tabella esista — evita crash sulla riga dei filtri
@@ -265,7 +273,7 @@ def render_tab_controllo():
         return
 
     # Filtro per categoria
-    col_cat, _ = st.columns([3, 5])
+    col_cat, col_state, _ = st.columns([3, 3, 2])
     with col_cat:
         category_filter = st.selectbox(
             "Categoria",
@@ -275,6 +283,16 @@ def render_tab_controllo():
                 else f"{CATEGORY_LABELS.get(c, c)} ({category_counts[c]})"
             ),
             key="catalog_category_filter",
+        )
+    with col_state:
+        # Un controllo è mostrato se rientra in almeno uno degli stati scelti
+        state_filter = st.multiselect(
+            "Stato",
+            options=list(STATE_FILTERS),
+            default=["Attivi", "Inattivi"],
+            key="catalog_state_filter",
+            help="Attivi / Inattivi: stato del controllo. Escludono dall'output: controlli attivi "
+                 "con il flag \"Escludi dall'output\" attivo.",
         )
 
     where_clause = "1=1"
@@ -313,13 +331,27 @@ def render_tab_controllo():
               help="Check attivi con l'esclusione dall'output attiva: i record in errore "
                    "non vengono scritti nei file per SAP (finiscono in out_source_mdg/discarded).")
 
-    # Attivazione / disattivazione massiva dei check visualizzati (categoria filtrata)
+    # Filtro per stato: riduce le card e il perimetro di "Attiva/Disattiva tutti"
+    if state_filter:
+        mask = pd.Series(False, index=df.index)
+        for state in state_filter:
+            mask |= STATE_FILTERS[state](df)
+        df = df[mask]
+    else:
+        df = df.iloc[0:0]
+    if df.empty:
+        st.info("Nessun controllo negli stati selezionati.")
+        return
+
+    # Attivazione / disattivazione massiva dei check visualizzati (categoria e stato filtrati)
     if "catalog_bulk_msg" in st.session_state:
         st.toast(st.session_state.pop("catalog_bulk_msg"), icon="💾")
     scope_label = (
         "tutte le categorie" if category_filter == "Tutte"
         else CATEGORY_LABELS.get(category_filter, category_filter)
     )
+    if set(state_filter) != {"Attivi", "Inattivi"}:
+        scope_label += " — stato: " + ", ".join(state_filter)
     ids_inattivi = df.loc[~df["is_active"].astype(bool), "check_id"].tolist()
     ids_attivi   = df.loc[df["is_active"].astype(bool), "check_id"].tolist()
     col_on, col_off, _ = st.columns([2, 2, 4])

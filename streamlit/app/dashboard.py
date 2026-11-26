@@ -109,7 +109,7 @@ categories = (
     if not df_categories.empty else ["Tutti"]
 )
 
-col_filter, col_type, _ = st.columns([2, 2, 4])
+col_filter, col_type, col_status, _ = st.columns([2, 2, 3, 1])
 with col_filter:
     selected_category = st.selectbox(
         "Filtra per categoria", options=categories, index=0
@@ -119,6 +119,15 @@ with col_type:
         "Tipo controllo",
         options=["Tutti", "SAP_REF", "EXISTENCE", "CROSS_TABLE"],
         index=0,
+    )
+with col_status:
+    # Stati di cui una card deve avere almeno un risultato per essere mostrata
+    selected_status = st.multiselect(
+        "Esito",
+        options=["Error", "Warning", "Ok"],
+        default=["Error", "Warning", "Ok"],
+        help="Mostra solo i controlli con almeno un risultato negli stati scelti "
+             "(es. solo Error: controlli con errori).",
     )
 
 category_filter = None if selected_category == "Tutti" else selected_category
@@ -186,15 +195,28 @@ df_checks = run_query(f"""
     ORDER BY cr.check_id
 """, params_cat)
 
-if df_checks.empty:
+STATUS_COUNT_COL = {"Error": "num_error", "Warning": "num_warning", "Ok": "num_ok"}
+checks_loaded = not df_checks.empty
+if checks_loaded:
+    status_cols = [STATUS_COUNT_COL[s] for s in selected_status]
+    if status_cols:
+        df_checks = df_checks[df_checks[status_cols].astype(int).sum(axis=1) > 0]
+    else:
+        df_checks = df_checks.iloc[0:0]
+
+if not checks_loaded:
     st.info("Nessun risultato. Avvia la pipeline Bruin.")
+elif df_checks.empty:
+    st.info("Nessun controllo con risultati negli stati selezionati.")
 else:
     label = (
         f"Categoria: {selected_category}"
         if selected_category != "Tutti"
         else "Tutti i controlli"
     )
-    st.subheader(f"Risultati per controllo — {label}")
+    if len(selected_status) < 3:
+        label += " — esito: " + ", ".join(selected_status)
+    st.subheader(f"Risultati per controllo — {label} ({len(df_checks)})")
 
     for _, row in df_checks.iterrows():
         check_id    = row["check_id"]
