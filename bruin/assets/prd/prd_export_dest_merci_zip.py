@@ -18,6 +18,8 @@ description: >
   e presenti in SAP_EXPORT_BUT000); l'eventuale ZIP di test precedente viene rimosso.
   Un ZIP separato viene creato per ogni valore distinto di _source
   trovato in prd."S_CUST_GEN#ZDM_DatiGenerali".
+  In S_CUST_SALES_DATA#ZDM-DatiVendite i campi usati dall'ERP in "override" (INCO3_L, PERRL,
+  KABSS) sono svuotati, come nello ZIP dei clienti.
   I CSV dentro il ZIP usano separatore ";" e non includono colonne audit.
   Output: /project/datalake/out_source_mdg/<nome_source>.zip
 depends:
@@ -90,6 +92,11 @@ RAW_REPLACED_BY_PRD = {
 RAW_FROM_PRD = {
     "S_CUST_SALES_DATA#ZDM-DatiVendite",
 }
+# Dati di vendita: campi usati dall'ERP in "override" svuotati in uscita, come nello ZIP dei
+# clienti (prd.export_clienti_zip): INCO3_L (fattura via email), PERRL (spese incasso),
+# KABSS (maggiorazione spese imballo)
+SALES_TABLE      = "S_CUST_SALES_DATA#ZDM-DatiVendite"
+SALES_BLANK_COLS = ("INCO3_L", "PERRL", "KABSS")
 
 
 def get_connection():
@@ -160,7 +167,9 @@ def get_dropped_master_keys(conn, source_name: str) -> set:
 def fetch_table_csv(conn, schema: str, table: str,
                     source_filter: str, cols: list[str],
                     excluded_keys: set | None = None,
-                    fk_col: str | None = None) -> bytes:
+                    fk_col: str | None = None,
+                    blank_cols: tuple[str, ...] = ()) -> bytes:
+    """blank_cols: colonne svuotate in uscita (campi in "override")."""
     fqt      = f'{schema}.{q(table)}'
     col_list = ", ".join(q(c) for c in cols)
     with conn.cursor() as cur:
@@ -200,7 +209,9 @@ def fetch_table_csv(conn, schema: str, table: str,
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
     writer.writerow(cols)
-    writer.writerows([tuple(sanitize(v) for v in row) for row in rows])
+    blank_idx = {i for i, c in enumerate(cols) if c in blank_cols}
+    writer.writerows([tuple("" if i in blank_idx else sanitize(v) for i, v in enumerate(row))
+                      for row in rows])
     return buf.getvalue().encode("utf-8")
 
 
@@ -286,6 +297,7 @@ def build_zip(conn, source_name: str, excluded_out: list | None = None) -> bytes
                 conn, src_schema, raw_table, source_name, raw_cols,
                 excluded_keys=(sap_keys if _is_master else orphan_keys | sap_keys) or None,
                 fk_col="KUNNR(k/*)",
+                blank_cols=SALES_BLANK_COLS if raw_table == SALES_TABLE else (),
             )
             n_rows = csv_bytes.count(b"\r\n") - 1
             if n_rows <= 0:
