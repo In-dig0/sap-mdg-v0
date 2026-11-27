@@ -70,6 +70,7 @@ depends:
   - stg.ck411_zdm_partner_we
   - stg.ck412_zdm_ruoli
   - stg.ck413_customer_ruoli
+  - stg.ck427_zdm_fornitori_ruoli
   - stg.ck414_customer_partner_we_sap
   - stg.ck516_inforecord_aplfz_plifz
   - stg.ck518_add_interlocutore_cli_customer

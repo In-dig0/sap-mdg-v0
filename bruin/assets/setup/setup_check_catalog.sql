@@ -445,6 +445,9 @@ VALUES
     ('CK426','Interlocutori e dati aggiuntivi dei clienti (03b): il codice deve essere un cliente e non solo un destinatario merci',
      'BP','S_CUST_GEN#AddDatiGenerali / S_CUST_CONT#ZBP-AddInterlocutore','KUNNR(k/*)',
      'S_CUST_GEN#ZBP-DatiGenerali / S_CUST_GEN#ZDM-DatiGenerali','Warning','CROSS_TABLE',TRUE,NOW()),
+    ('CK427','Fornitori destinatari merci (02b): ogni fornitore deve avere un ruolo Business Partner',
+     'BP','S_ROLES#ZDM_RuoliFornitori','LIFNR(k/*) + BP_ROLE(k/*)',
+     'raw.S_SUPPL_GEN#ZDM_DatiGenerali (LIFNR(k/*))','Error','CROSS_TABLE',TRUE,NOW()),
 
     -- CROSS_SOURCE — CK501-CK506
     ('CK501','Materiali prodotti internamente o misti: deve esistere la distinta base (esclusi i materiali in stato 01 e 08)',
