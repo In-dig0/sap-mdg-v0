@@ -125,7 +125,7 @@ def _vies_invalid_sql(alias: str = "raw", taxnum_expr: str | None = None,
 
 def _log_vies_discards(cur, raw_fqt: str, vies_lifnr_col: str,
                        join_clause: str = "", taxnum_expr: str | None = None,
-                       taxtype_expr: str | None = None):
+                       taxtype_expr: str | None = None, label: str | None = None):
     """
     Logga i record scartati dal filtro VIES: uno per codice + TAXTYPE + TAXNUM.
     join_clause/taxnum_expr/taxtype_expr: JOIN con STG e valori effettivi (corretti in STG se presenti).
@@ -151,7 +151,7 @@ def _log_vies_discards(cur, raw_fqt: str, vies_lifnr_col: str,
 
     log.warning(
         f"  ⚠  VIES — {len(discarded)} record scartati da "
-        f"{raw_fqt} (P.IVA CEE con ultimo esito VIES non valido):"
+        f"{label or raw_fqt} (P.IVA CEE con ultimo esito VIES non valido):"
     )
     header = "  " + " | ".join(f"{h:<30}" for h in col_headers)
     log.warning(header)
@@ -169,7 +169,7 @@ def check_ck047_results_exists(cur) -> bool:
     return cur.fetchone()[0] > 0
 
 
-def _log_ck047_discards(cur, raw_fqt: str, ck047_lifnr_col: str):
+def _log_ck047_discards(cur, raw_fqt: str, ck047_lifnr_col: str, label: str | None = None):
     """
     Logga i record scartati dal filtro CK047 (coordinate bancarie IT non valide).
     Un record per LIFNR+BANKS+BANKL.
@@ -197,7 +197,7 @@ def _log_ck047_discards(cur, raw_fqt: str, ck047_lifnr_col: str):
 
     log.warning(
         f"  ⚠  CK047 — {len(discarded)} record scartati da "
-        f"{raw_fqt} (BANKS=IT, BANKL non presente o cancellata in ref.SAP_EXPORT_BNKA_IT):"
+        f"{label or raw_fqt} (BANKS=IT, BANKL non presente o cancellata in ref.SAP_EXPORT_BNKA_IT):"
     )
     col_headers = [ck047_lifnr_col, "BANKS(k/*)", "BANKL(k)"]
     header = "  " + " | ".join(f"{h:<30}" for h in col_headers)
@@ -207,7 +207,7 @@ def _log_ck047_discards(cur, raw_fqt: str, ck047_lifnr_col: str):
         log.warning("  " + " | ".join(f"{str(v):<30}" for v in row))
 
 
-def _log_ck048_discards(cur, raw_fqt: str, ck048_kunnr_col: str):
+def _log_ck048_discards(cur, raw_fqt: str, ck048_kunnr_col: str, label: str | None = None):
     """
     Logga i record scartati dal filtro CK048 (coordinate bancarie IT clienti non valide).
     Un record per KUNNR+BANKS+BANKL.
@@ -235,7 +235,7 @@ def _log_ck048_discards(cur, raw_fqt: str, ck048_kunnr_col: str):
 
     log.warning(
         f"  ⚠  CK048 — {len(discarded)} record scartati da "
-        f"{raw_fqt} (BANKS=IT, BANKL non presente o cancellata in ref.SAP_EXPORT_BNKA_IT):"
+        f"{label or raw_fqt} (BANKS=IT, BANKL non presente o cancellata in ref.SAP_EXPORT_BNKA_IT):"
     )
     col_headers = [ck048_kunnr_col, "BANKS(k)", "BANKL(k)"]
     header = "  " + " | ".join(f"{h:<30}" for h in col_headers)
@@ -275,7 +275,8 @@ def bank_ue_ready(cur) -> bool:
     return cur.fetchone()[0]
 
 
-def _log_bank_ue(cur, raw_fqt: str, key_col: str, banks_col: str, check_id: str):
+def _log_bank_ue(cur, raw_fqt: str, key_col: str, banks_col: str, check_id: str,
+                 label: str | None = None):
     """
     Logga le coordinate bancarie estere:
       - scartate (chiave banca non determinabile), con il motivo;
@@ -295,7 +296,7 @@ def _log_bank_ue(cur, raw_fqt: str, key_col: str, banks_col: str, check_id: str)
 
     if scartate:
         log.warning(
-            f"  ⚠  {check_id} — {len(scartate)} record scartati da {raw_fqt} "
+            f"  ⚠  {check_id} — {len(scartate)} record scartati da {label or raw_fqt} "
             f"(BANKS<>IT, chiave banca non determinabile in {BANK_UE_REF}):"
         )
         for key, banks, bankl, iban, swift, _, _, esito, dettaglio in scartate:
@@ -316,7 +317,8 @@ def _bank_incomplete_sql(alias: str = "raw") -> str:
             f"(COALESCE(TRIM({alias}.\"BANKN(k)\"), '') = '' OR COALESCE(TRIM({alias}.\"IBAN(k)\"), '') = ''))")
 
 
-def _log_bank_incomplete(cur, raw_fqt: str, key_col: str, banks_col: str, check_id: str):
+def _log_bank_incomplete(cur, raw_fqt: str, key_col: str, banks_col: str, check_id: str,
+                         label: str | None = None):
     cur.execute(f"""
         SELECT raw.{q(key_col)}, raw.{q(banks_col)}, raw."BANKL(k)", raw."BANKN(k)", raw."IBAN(k)"
         FROM {raw_fqt} raw WHERE {_bank_incomplete_sql()} ORDER BY 1
@@ -325,7 +327,7 @@ def _log_bank_incomplete(cur, raw_fqt: str, key_col: str, banks_col: str, check_
     if not rows:
         log.info(f"  ✓  {check_id} — nessun record scartato (coordinate bancarie complete).")
         return
-    log.warning(f"  ⚠  {check_id} — {len(rows)} record scartati da {raw_fqt} "
+    log.warning(f"  ⚠  {check_id} — {len(rows)} record scartati da {label or raw_fqt} "
                 f"(BANKL valorizzato ma BANKN o IBAN mancanti):")
     for key, banks, bankl, bankn, iban in rows:
         mancano = ", ".join(n for n, v in (("BANKN", bankn), ("IBAN", iban)) if not (v or "").strip())
@@ -358,6 +360,9 @@ def merge_table(cur, raw_schema: str, raw_table: str,
     - _status esclusa da prd
     - Record stg con _status='DELETED' esclusi dal JOIN
     - Se la tabella STG non esiste, usa solo raw (nessun JOIN).
+    - I filtri (VIES, CK047/CK048, banche estere, coordinate incomplete) e i loro log
+      lavorano sui valori effettivi (raw con le correzioni STG), non su quelli dell'ERP:
+      una coordinata corretta in STG non viene più scartata per il valore originale.
     - vies_filter=True: esclude TAXTYPE LIKE '%0' con PIVA EU non valida (check vies_check_id).
     Ogni filtro di esclusione si applica solo se il suo check ha l'esclusione dall'output
     attiva nel catalogo (exclusion_enabled); la chiave banca estera ricavata da
@@ -437,12 +442,27 @@ def merge_table(cur, raw_schema: str, raw_table: str,
         and bank_ue_ready(cur)
     )
 
+    # ---- Sorgente: righe raw con le correzioni STG (valori effettivi), senza le DELETED.
+    # Filtri e log lavorano su questa sorgente con l'alias raw.
+    if has_stg:
+        src_parts = []
+        for col in raw_cols:
+            expr = f'raw.{q(col)}' if col in ("_source", "_loaded_at") else effective(col)
+            src_parts.append(expr if expr == f'raw.{q(col)}' else f'{expr} AS {q(col)}')
+        deleted_cond = " AND ".join(f'd.{q(k)} = raw.{q(k)}' for k in key_cols)
+        src = (f"(SELECT " + ", ".join(src_parts) + f"""
+            FROM {raw_fqt} raw
+            LEFT JOIN {stg_fqt} stg ON """
+               + " AND ".join(f'raw.{q(k)} = stg.{q(k)}' for k in key_cols)
+               + f""" AND stg."_status" != 'DELETED'
+            WHERE NOT EXISTS (SELECT 1 FROM {stg_fqt} d
+                              WHERE {deleted_cond} AND d."_status" = 'DELETED'))""")
+    else:
+        src = raw_fqt
+
     select_parts = []
     for col in raw_cols:
-        if col in ("_source", "_loaded_at"):
-            select_parts.append(f'raw.{q(col)}')
-            continue
-        expr = effective(col)
+        expr = f'raw.{q(col)}'
         if fill_bank_ue and col in ("BANKL(k)", "BKREF"):
             estera = f"COALESCE(raw.{q(bank_ue_banks_col)}, '') <> 'IT'"
             if col == "BANKL(k)":
@@ -454,27 +474,9 @@ def merge_table(cur, raw_schema: str, raw_table: str,
         select_parts.append(expr if expr == f'raw.{q(col)}' else f'{expr} AS {q(col)}')
     select_sql = ",\n        ".join(select_parts)
 
-    # ---- JOIN e WHERE condizionali alla presenza di STG ----
-    if has_stg:
-        join_clause = (
-            f"LEFT JOIN {stg_fqt} stg ON "
-            + " AND ".join(f'raw.{q(k)} = stg.{q(k)}' for k in key_cols)
-            + " AND stg.\"_status\" != 'DELETED'"
-        )
-        deleted_cond = " AND ".join(f'd.{q(k)} = raw.{q(k)}' for k in key_cols)
-        where_clauses = [f"""NOT EXISTS (
-            SELECT 1 FROM {stg_fqt} d
-            WHERE {deleted_cond}
-              AND d."_status" = 'DELETED'
-        )"""]
-    else:
-        join_clause   = ""
-        where_clauses = []
+    where_clauses = []
 
-    # ---- Filtro VIES ----
-    # P.IVA effettiva: quella corretta in STG se presente, altrimenti raw
-    vies_taxnum_expr  = effective(VIES_TAXNUM_COL) if has_stg else None
-    vies_taxtype_expr = effective(VIES_TAXTYPE_COL) if has_stg else None
+    # ---- Filtro VIES (P.IVA effettiva: già corretta in STG nella sorgente) ----
     if vies_filter and vies_lifnr_col:
         if check_vat_vies_exists(cur):
             if VIES_TAXTYPE_COL in raw_cols and VIES_TAXNUM_COL in raw_cols:
@@ -482,7 +484,7 @@ def merge_table(cur, raw_schema: str, raw_table: str,
                     f"  Filtro VIES attivo (P.IVA CEE, TAXTYPE LIKE '%0': "
                     f"ultimo esito VIES per numero di P.IVA)"
                 )
-                where_clauses.append(f"NOT {_vies_invalid_sql('raw', vies_taxnum_expr, vies_taxtype_expr)}")
+                where_clauses.append(f"NOT {_vies_invalid_sql('raw')}")
             else:
                 log.warning(
                     f"  Filtro VIES saltato: colonne {VIES_TAXTYPE_COL} / "
@@ -521,11 +523,11 @@ def merge_table(cur, raw_schema: str, raw_table: str,
     # ---- Log record scartati da VIES (prima del DROP, un record per PIVA) ----
     if (vies_filter and vies_lifnr_col and check_vat_vies_exists(cur)
             and VIES_TAXTYPE_COL in raw_cols and VIES_TAXNUM_COL in raw_cols):
-        _log_vies_discards(cur, raw_fqt, vies_lifnr_col, join_clause, vies_taxnum_expr, vies_taxtype_expr)
+        _log_vies_discards(cur, src, vies_lifnr_col, label=raw_fqt)
 
     # ---- Log record scartati da CK047 (prima del DROP) ----
     if ck047_filter and ck047_lifnr_col and check_ck047_results_exists(cur):
-        _log_ck047_discards(cur, raw_fqt, ck047_lifnr_col)
+        _log_ck047_discards(cur, src, ck047_lifnr_col, label=raw_fqt)
 
     # ---- Filtro CK048 (coordinate bancarie IT clienti non valide) ----
     if ck048_filter and ck048_kunnr_col:
@@ -556,7 +558,7 @@ def merge_table(cur, raw_schema: str, raw_table: str,
 
     # ---- Log record scartati da CK048 (prima del DROP) ----
     if ck048_filter and ck048_kunnr_col and check_ck047_results_exists(cur):
-        _log_ck048_discards(cur, raw_fqt, ck048_kunnr_col)
+        _log_ck048_discards(cur, src, ck048_kunnr_col, label=raw_fqt)
 
     # ---- Filtro banche estere (CK055 fornitori / CK056 clienti) ----
     if bank_ue_exclude and bank_ue_key_col and bank_ue_banks_col:
@@ -571,7 +573,7 @@ def merge_table(cur, raw_schema: str, raw_table: str,
                 f"(BANKS<>IT: chiave banca da BANKL, IBAN o SWIFT in {BANK_UE_REF})"
             )
             where_clauses.append(f"NOT {_bank_ue_invalid_sql(bank_ue_banks_col)}")
-            _log_bank_ue(cur, raw_fqt, bank_ue_key_col, bank_ue_banks_col, bank_ue_check_id)
+            _log_bank_ue(cur, src, bank_ue_key_col, bank_ue_banks_col, bank_ue_check_id, label=raw_fqt)
 
     # ---- Filtro coordinate bancarie incomplete (CK213 clienti / CK214 fornitori) ----
     if bank_incomplete_filter:
@@ -583,7 +585,7 @@ def merge_table(cur, raw_schema: str, raw_table: str,
         else:
             log.info(f"  Filtro {bank_incomplete_check_id} attivo (BANKL valorizzato: BANKN e IBAN obbligatori)")
             where_clauses.append(f"NOT {_bank_incomplete_sql()}")
-            _log_bank_incomplete(cur, raw_fqt, key_col, banks_col, bank_incomplete_check_id)
+            _log_bank_incomplete(cur, src, key_col, banks_col, bank_incomplete_check_id, label=raw_fqt)
 
     # Costruita dopo TUTTI i filtri (prima il filtro CK048 veniva aggiunto
     # quando la WHERE era già stata composta e non veniva mai applicato)
@@ -596,8 +598,7 @@ def merge_table(cur, raw_schema: str, raw_table: str,
         CREATE TABLE {prd_fqt} AS
         SELECT
         {select_sql}
-        FROM {raw_fqt} raw
-        {join_clause}
+        FROM {src} raw
         {where_clause}
     """)
 

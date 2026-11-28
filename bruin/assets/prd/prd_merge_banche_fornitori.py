@@ -5,6 +5,10 @@ description: >
   Merge raw → prd."S_SUPP_BANK#ZBP_AppoggioBanca" e, con le stesse regole, delle banche
   dei clienti estesi a fornitori (flusso DM06-05a, se caricato) →
   prd."S_SUPP_BANK#ZBP_AddAppoggioBanca".
+  - Correzioni dell'amministratore in stg."<tabella>_STG" (pagina Modifica Tabelle): la riga STG
+    con la stessa chiave originale (LIFNR + BANKS + BANKL + BANKN + IBAN) sostituisce interamente
+    quella dell'ERP; le chiavi corrette sono nelle colonne *_out (vuote = valore originale);
+    _status = 'DELETED' esclude la riga. I filtri sotto lavorano sui valori corretti.
   - _source e _loaded_at da raw
   - _status esclusa
   - Filtro CK047: se BANKS(k/*)='IT' e BANKL(k) non è presente in

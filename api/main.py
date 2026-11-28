@@ -2008,7 +2008,9 @@ def insert_table_row(schema: str, table: str, body: InsertRowRequest):
     """
     Inserisce una riga in una tabella dello schema stg (es. eccezioni inserite a mano).
 
-    - Solo colonne esistenti e non di audit; le colonne chiave sono obbligatorie
+    - Solo colonne esistenti e non di audit; la prima colonna chiave (codice dell'oggetto)
+      è obbligatoria, le altre possono essere vuote quando il valore dell'ERP è vuoto
+      (es. BANKL o BANKN delle coordinate bancarie)
     - _status = 'EXISTS', _source = 'MANUALE', _loaded_at = ora (se le colonne esistono)
     - 409 se esiste già una riga con la stessa chiave
     """
@@ -2016,9 +2018,8 @@ def insert_table_row(schema: str, table: str, body: InsertRowRequest):
         raise HTTPException(status_code=400, detail="Inserimento consentito solo nello schema stg.")
     if not body.key_cols:
         raise HTTPException(status_code=400, detail="key_cols non può essere vuoto.")
-    missing = [k for k in body.key_cols if not str(body.row.get(k, "") or "").strip()]
-    if missing:
-        raise HTTPException(status_code=400, detail=f"Colonne chiave obbligatorie: {', '.join(missing)}")
+    if not str(body.row.get(body.key_cols[0], "") or "").strip():
+        raise HTTPException(status_code=400, detail=f"Colonna chiave obbligatoria: {body.key_cols[0]}")
     try:
         conn = get_db_connection()
         cur  = conn.cursor()
@@ -2041,6 +2042,8 @@ def insert_table_row(schema: str, table: str, body: InsertRowRequest):
         if "_loaded_at" in table_cols:
             values["_loaded_at"] = datetime.now(tz=None)
 
+        for k in body.key_cols:   # chiave vuota = stringa vuota, come nei dati dell'ERP
+            values.setdefault(k, "")
         where = " AND ".join(f"{qi(k)} = %s" for k in body.key_cols)
         cur.execute(f"SELECT 1 FROM {qi(schema)}.{qi(table)} WHERE {where}", [values[k] for k in body.key_cols])
         if cur.fetchone():

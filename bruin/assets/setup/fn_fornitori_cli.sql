@@ -9,7 +9,8 @@ description: >
   Unica fonte delle regole, usate dai check CK207/CK418/CK419 e da prd.export_suppliers_zip (CK418):
     - stg.fn_fornitori_da_clienti(): coppie fornitore (LIFNR) -> cliente (REF_KUNNR);
     - stg.fn_banche_fornitori(): coordinate bancarie dei fornitori ZBP (06a) e dei clienti
-      estesi a fornitori (05a), con la tabella di origine, per i check CK047/CK055/CK214;
+      estesi a fornitori (05a), con la tabella di origine e le correzioni delle tabelle _STG,
+      per i check CK047/CK055/CK214;
     - stg.fn_norm_taxnum(taxtype, taxnum): identificativo fiscale normalizzato come in
       CK207/CK801/CK803 (maiuscolo, solo lettere e cifre, prefisso paese del TAXTYPE);
     - stg.fn_iban_uguale_cliente(lifnr, iban): l'IBAN del fornitore è tra quelli del
@@ -99,7 +100,11 @@ END;
 $$;
 
 -- Coordinate bancarie dei fornitori: ZBP (DM06-06a) e clienti estesi a fornitori (DM06-05a),
--- con gli stessi nomi di colonna delle tabelle raw; le tabelle non caricate sono saltate
+-- con gli stessi nomi di colonna delle tabelle raw; le tabelle non caricate sono saltate.
+-- Valori effettivi: se esiste la tabella <tabella>_STG (correzioni dell'amministratore), la riga
+-- STG con la stessa chiave originale sostituisce quella dell'ERP (chiavi dalle colonne *_out se
+-- valorizzate, altre colonne dalla STG); le righe con _status = 'DELETED' sono escluse.
+-- Stessa regola di prd_merge_lib.merge_table.
 CREATE OR REPLACE FUNCTION stg.fn_banche_fornitori()
 RETURNS TABLE (
     source_table  text,
@@ -115,14 +120,46 @@ LANGUAGE plpgsql STABLE
 AS $$
 DECLARE
     v_table text;
+    v_stg   text;
+    v_col   text;
+    v_cols  text[] := ARRAY['LIFNR(k/*)', 'BANKS(k/*)', 'BANKL(k)', 'BANKN(k)', 'IBAN(k)', 'BKREF'];
+    v_keys  text[] := ARRAY['LIFNR(k/*)', 'BANKS(k/*)', 'BANKL(k)', 'BANKN(k)', 'IBAN(k)'];
+    v_sel   text;
+    v_join  text;
+    v_del   text;
 BEGIN
     FOREACH v_table IN ARRAY ARRAY['S_SUPP_BANK#ZBP_AppoggioBanca', 'S_SUPP_BANK#ZBP_AddAppoggioBanca'] LOOP
-        IF to_regclass(format('raw.%I', v_table)) IS NOT NULL THEN
+        CONTINUE WHEN to_regclass(format('raw.%I', v_table)) IS NULL;
+        v_stg := v_table || '_STG';
+        IF to_regclass(format('stg.%I', v_stg)) IS NULL THEN
             RETURN QUERY EXECUTE format(
                 'SELECT %L::text, "LIFNR(k/*)"::text, "BANKS(k/*)"::text, "BANKL(k)"::text,
                         "BANKN(k)"::text, "IBAN(k)"::text, "BKREF"::text, "_source"::text
                  FROM raw.%I', v_table, v_table);
+            CONTINUE;
         END IF;
+        v_sel := '';
+        FOREACH v_col IN ARRAY v_cols LOOP
+            IF EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'stg' AND table_name = v_stg AND column_name = v_col || '_out') THEN
+                v_sel := v_sel || format(', (CASE WHEN s."LIFNR(k/*)" IS NOT NULL AND COALESCE(TRIM(s.%1$I), '''') <> '''' '
+                                         'THEN s.%1$I ELSE r.%2$I END)::text', v_col || '_out', v_col);
+            ELSIF v_col <> ALL (v_keys) AND EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'stg' AND table_name = v_stg AND column_name = v_col) THEN
+                v_sel := v_sel || format(', (CASE WHEN s."LIFNR(k/*)" IS NOT NULL THEN s.%1$I ELSE r.%1$I END)::text', v_col);
+            ELSE
+                v_sel := v_sel || format(', r.%I::text', v_col);
+            END IF;
+        END LOOP;
+        SELECT string_agg(format('s.%1$I = r.%1$I', k), ' AND '),
+               string_agg(format('d.%1$I = r.%1$I', k), ' AND ')
+          INTO v_join, v_del FROM unnest(v_keys) k;
+        RETURN QUERY EXECUTE format(
+            'SELECT %L::text%s, r."_source"::text
+             FROM raw.%I r
+             LEFT JOIN stg.%I s ON %s AND s."_status" != ''DELETED''
+             WHERE NOT EXISTS (SELECT 1 FROM stg.%I d WHERE %s AND d."_status" = ''DELETED'')',
+            v_table, v_sel, v_table, v_stg, v_join, v_stg, v_del);
     END LOOP;
 END;
 $$;

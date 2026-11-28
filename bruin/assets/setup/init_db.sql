@@ -238,3 +238,35 @@ CREATE TABLE IF NOT EXISTS stg."S_SUPPL_GEN#ZDM_DatiGenerali_STG" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_suppl_gen_zdm_datigenerali_stg"
     ON stg."S_SUPPL_GEN#ZDM_DatiGenerali_STG" ("LIFNR(k/*)");
+
+-- =============================================================================
+-- stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" — correzioni alle coordinate bancarie dei
+-- fornitori (flusso DM06-06a, e vettori DM06-01a), inserite a mano dall'amministratore
+-- (pagina Modifica Tabelle). Le colonne del file ERP identificano la riga da correggere
+-- (chiave LIFNR + BANKS + BANKL + BANKN + IBAN, valori originali); la riga STG sostituisce
+-- interamente quella dell'ERP: colonne non chiave dalla STG, chiavi dalle colonne *_out
+-- (vuote = valore originale). _status = 'DELETED' esclude la riga dall'output.
+-- Usata da prd.merge_banche_fornitori e da stg.fn_banche_fornitori (CK047/CK055/CK214).
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" (
+    "LIFNR(k/*)"    TEXT,
+    "BANKS(k/*)"    TEXT,
+    "BANKL(k)"      TEXT,
+    "BANKN(k)"      TEXT,
+    "IBAN(k)"       TEXT,
+    "BKONT"         TEXT,
+    "XEZER"         TEXT,
+    "BKREF"         TEXT,
+    "KOINH"         TEXT,
+    "EBPP_ACCNAME"  TEXT,
+    "EMC_USER_ID"   TEXT,
+    "BANKS(k/*)_out" TEXT,
+    "BANKL(k)_out"  TEXT,
+    "BANKN(k)_out"  TEXT,
+    "IBAN(k)_out"   TEXT,
+    "_status"       TEXT DEFAULT 'EXISTS',
+    "_source"       TEXT,
+    "_loaded_at"    TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_supp_bank_zbp_appoggiobanca_stg"
+    ON stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" ("LIFNR(k/*)", "BANKS(k/*)", "BANKL(k)", "BANKN(k)", "IBAN(k)");

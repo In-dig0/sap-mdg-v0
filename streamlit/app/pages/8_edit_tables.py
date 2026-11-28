@@ -285,13 +285,14 @@ editable_cols = [c for c in all_cols if not c.startswith("_")]
 if key_cols and editable_cols:
     with st.expander("➕ Aggiungi riga"):
         st.caption(
-            f"Colonne chiave obbligatorie: **{', '.join(key_cols)}**. "
+            f"Colonne chiave: **{', '.join(key_cols)}** — obbligatoria **{key_cols[0]}**, le altre "
+            "vanno lasciate vuote solo se il valore dell'ERP è vuoto. "
             "La riga viene salvata con stato EXISTS e origine MANUALE."
         )
         ver = st.session_state.get("_add_row_ver", 0)
         with st.form(key=f"add_row_{selected_table}_{ver}"):
             new_row = {
-                c: st.text_input(c + (" *" if c in key_cols else ""), key=f"add_{selected_table}_{c}_{ver}")
+                c: st.text_input(c + (" *" if c == key_cols[0] else ""), key=f"add_{selected_table}_{c}_{ver}")
                 for c in editable_cols
             }
             if st.form_submit_button("💾 Inserisci riga", type="primary"):
