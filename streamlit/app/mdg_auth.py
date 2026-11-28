@@ -18,6 +18,7 @@ import random
 import logging
 import threading
 import requests
+import subprocess
 import psycopg2
 import streamlit as st
 from datetime import datetime, timezone
@@ -351,6 +352,44 @@ def logout():
     st.rerun()
 
 
+GIT_DIR = os.getenv("MDG_GIT_DIR", "/repo.git")   # .git del progetto, montato in sola lettura
+
+
+def _git(*args: str) -> str:
+    out = subprocess.run(["git", "-c", "safe.directory=*", f"--git-dir={GIT_DIR}", *args],
+                         capture_output=True, text=True, timeout=5)
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def get_app_version() -> dict | None:
+    """Versione dell'app dal repository Git: numero progressivo dei commit, codice breve e
+    data dell'ultimo commit; ahead = commit locali non ancora su GitHub (origin/main)."""
+    try:
+        info = _git("log", "-1", "--format=%h%n%cI")
+        if not info:
+            return None
+        short, iso = info.splitlines()
+        ahead = _git("rev-list", "--count", "origin/main..HEAD")
+        return {"build": _git("rev-list", "--count", "HEAD"), "commit": short,
+                "date": datetime.fromisoformat(iso), "ahead": int(ahead) if ahead.isdigit() else 0}
+    except Exception as e:
+        logger.warning(f"Versione Git non disponibile: {e}")
+        return None
+
+
+def render_app_version():
+    """Versione e data dell'ultimo aggiornamento, in cima alla barra laterale."""
+    v = get_app_version()
+    if not v:
+        return
+    text = (f"🏷️ **MDG v{v['build']}** · `{v['commit']}`  \n"
+            f"Aggiornato il {v['date'].astimezone():%d/%m/%Y %H:%M}")
+    if v["ahead"]:
+        text += f"  \n⚠️ {v['ahead']} commit locali non ancora su GitHub"
+    st.sidebar.caption(text)
+
+
 def render_user_badge():
     """Mostra nel sidebar le info dell'utente loggato e il pulsante logout."""
     user      = st.session_state.get("mdg_user", {})
@@ -359,6 +398,7 @@ def render_user_badge():
     full_name = user.get("full_name") or email
     badge     = "🔴 Admin" if role == "admin_role" else ("🟡 IT" if role == "it_role" else "🟢 Business")
 
+    render_app_version()
     st.sidebar.markdown(f"**{full_name}**  \n`{badge}`")
     st.sidebar.caption(email)
     if st.sidebar.button("🚪 Logout", use_container_width=True):

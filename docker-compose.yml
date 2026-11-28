@@ -148,6 +148,7 @@ services:
       - ./streamlit/app:/app
       - ./bruin/config:/app/config
       - ./logs:/app/logs
+      - ./.git:/repo.git:ro   # versione e data dell'ultimo commit nella barra laterale
     depends_on:
       postgres:
         condition: service_healthy
