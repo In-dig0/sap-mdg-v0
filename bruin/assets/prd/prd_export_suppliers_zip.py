@@ -26,8 +26,8 @@ description: >
   Un ZIP separato viene creato per ogni valore distinto di _source
   (es. "DM06-01a-ZBP-Vettori.zip", "DM06-02b-ZDM-Fornitori.zip").
   I CSV dentro il ZIP usano separatore ";" e non includono colonne audit.
-  Le banche fornitori sono scritte con il nome della tabella (S_SUPP_BANK#ZBP_AppoggioBanca.csv,
-  S_SUPP_BANK#ZBP_AddAppoggioBanca.csv), quello atteso dal modello di caricamento in SAP.
+  Le banche fornitori sono scritte con il nome atteso dal modello di caricamento in SAP:
+  S_SUPP_BANK#ZBP_AppoggioBanca.csv (06a, 01a) e S_SUPPL_BANK#ZBP_AddAppoggioBanca.csv (05a, CSV_NAME).
   Le righe escluse dalle regole in ROW_RULES sono scritte in <tabella>_discarded.xlsx; se non
   ne resta nessuna il CSV non è scritto:
     - CK051/CK052: settore industriale non in TB038A;
@@ -100,10 +100,13 @@ from mdg_env import DB_CONFIG, OUT_MDG  # noqa: E402
 
 OUTPUT_DIR = OUT_MDG
 
-# Nome del CSV nello ZIP per le tabelle il cui nome deve differire dalla tabella (vuoto: le
-# banche fornitori restano S_SUPP_BANK#..., il nome atteso dal modello di caricamento in SAP;
-# usato anche da prd_reconcile_zip)
-CSV_NAME: dict[str, str] = {}
+# Nome del CSV nello ZIP per le tabelle il cui nome deve differire dalla tabella (usato anche da
+# prd_reconcile_zip): le banche dei fornitori 05a sono S_SUPPL_BANK#ZBP_AddAppoggioBanca, quelle
+# dei fornitori 06a e dei vettori restano S_SUPP_BANK#ZBP_AppoggioBanca (nomi attesi dai modelli
+# di caricamento in SAP)
+CSV_NAME: dict[str, str] = {
+    "S_SUPP_BANK#ZBP_AddAppoggioBanca": "S_SUPPL_BANK#ZBP_AddAppoggioBanca",
+}
 
 # Colonne audit da escludere dai CSV di output
 AUDIT_COLS = {"_source", "_loaded_at", "_status", "_zip_source", "_xlsx_source"}
