@@ -55,6 +55,11 @@ description: >
   BP originale REF_KUNNR/KUNNR del flusso 05a non sono trascodificati):
   riepilogo in <nome ZIP>_gia_in_SAP.xlsx; se non resta nulla lo ZIP
   non è generato.
+  Flusso 05a: file Excel per l'aggiornamento massivo dei BP in SAP (chiave di ricerca SORTL),
+  out_source_mdg/excel/BUT000_MASS_SORTL_FornCli_MDGOUT_<YYYYMMDD_HHMI>.xlsx, colonne PARTNER
+  (codice BP SAP del cliente di riferimento, BUT000 tramite BU_SORT2), DVALID_FROM/DVALID_TO
+  (validità fissa 01.01.0001 00:00:00 - 31.12.9999 23:59:59) e BU_SORT1 (codice fornitore del
+  vecchio ERP, LIFNR), per i fornitori presenti nello ZIP; rimosso a ogni run, non generato se vuoto.
   Output: /project/datalake/out_source_mdg/<nome_source>.zip
 depends:
   - ingestion.ingest_xlsx_to_ref
@@ -77,9 +82,10 @@ import logging
 import math
 import sys
 import psycopg2
+from openpyxl import Workbook
 
 sys.path.insert(0, os.path.dirname(__file__))
-from prd_output_lib import full_extraction, original_codes
+from prd_output_lib import full_extraction, original_codes, excel_output_path, remove_previous_excel
 from prd_merge_lib import exclusion_enabled
 from prd_export_clienti_zip import (
     get_but000_map, already_in_sap_rows, write_already_in_sap, write_output_zip,
@@ -168,6 +174,12 @@ CLI_RAW_TABLES = [
     "S_SUPPL_INDUSTRY#ZBP_AddSettoriIndust",
     CLI_CONTACT,
 ]   # S_SUPPL_TAXNUMBERS#ZBP_AddCodiciFisc non esportata: codici fiscali già caricati con il cliente
+
+# Flusso 05a: file Excel per l'aggiornamento massivo della chiave di ricerca (SORTL) dei BP SAP
+SORTL_XLSX   = "BUT000_MASS_SORTL_FornCli.xlsx"   # nome base: in uscita con il suffisso _MDGOUT_ del run
+SORTL_HEADER = ["PARTNER", "DVALID_FROM", "DVALID_TO", "BU_SORT1"]
+# Validità fissa, come testo (Excel non gestisce l'anno 0001 come data)
+SORTL_VALID  = ("01.01.0001 00:00:00", "31.12.9999 23:59:59")
 
 LIFN2_IN_SAP = ('COALESCE(TRIM("LIFN2(k)"), \'\') IN (\'\', TRIM("LIFNR(k/*)"))'
                 ' OR EXISTS (SELECT 1 FROM ref."SAP_EXPORT_BUT000" b WHERE TRIM(b."BU_SORT1") = TRIM("LIFN2(k)"))')
@@ -470,13 +482,15 @@ def fetch_table_csv(conn, schema: str, table: str,
 
 
 def build_zip(conn, source_name: str, flow: dict, excluded_out: list | None = None,
-              key_filter: set | None = None) -> bytes:
+              key_filter: set | None = None, sortl_out: list | None = None) -> bytes:
     """
     Costruisce il contenuto di un archivio ZIP per un dato _source del flusso (vedi FLOWS).
     Usa prd per le tabelle prd_tables, raw per tutte le altre.
     excluded_out: se passata, riceve le righe escluse perché il fornitore è già in SAP.
     key_filter:   codici fornitore dell'estrazione ristretta (None = output completo); non
                   scrive i file di scarto, già prodotti dall'output completo.
+    sortl_out:    flusso 05a: se passata, riceve le coppie (codice BP SAP, LIFNR) dei fornitori
+                  nello ZIP, per il file BUT000_MASS_SORTL_FornCli.
     """
     write_discards = key_filter is None
     buf = io.BytesIO()
@@ -525,6 +539,10 @@ def build_zip(conn, source_name: str, flow: dict, excluded_out: list | None = No
         if not original_codes():
             row_fns[CLI_MASTER] = customer_ref_row_fn(customer_codes)
         row_fns[CLI_BANK]   = fixed_values_row_fn(BANK_ACCNAME)
+        if sortl_out is not None:
+            skip = {k.strip() for k in sap_keys | unmapped}
+            sortl_out.extend((customer_codes[ref], lifnr.strip()) for lifnr, ref in ref_map.items()
+                             if ref in customer_codes and lifnr.strip() not in skip)
         customers = get_customer_data(conn)
         row_fns[CLI_CONTACT] = customer_contact_row_fn(
             {lifnr: customers[ref] for lifnr, ref in ref_map.items() if ref in customers},
@@ -625,9 +643,28 @@ def build_zip(conn, source_name: str, flow: dict, excluded_out: list | None = No
     return buf.read()
 
 
+def write_sortl_xlsx(rows: list) -> None:
+    """Flusso 05a: file Excel codice BP SAP -> codice fornitore del vecchio ERP (out_source_mdg/excel)."""
+    rows = sorted(set(rows), key=lambda r: (r[1], r[0]))
+    if not rows:
+        log.info("Nessun fornitore 05a nello ZIP — %s non generato.", SORTL_XLSX)
+        return
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("BUT000_MASS_SORTL")
+    ws.append(SORTL_HEADER)
+    for partner, lifnr in rows:
+        ws.append([partner, *SORTL_VALID, lifnr])
+    output_file = excel_output_path(SORTL_XLSX)
+    wb.save(output_file)
+    log.info("  ✓  %s  (%d fornitori)", output_file, len(rows))
+
+
 def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     reset_discards(RAW_TABLES + DM_RAW_TABLES + CLI_RAW_TABLES)
+    # Rimosso a ogni run: se oggi non ci sono fornitori 05a non deve restare il file di un run precedente
+    remove_previous_excel(SORTL_XLSX)
+    sortl_rows = []
     conn = get_connection()
 
     try:
@@ -642,7 +679,8 @@ def main():
             for source_name in sources:
                 log.info(f"=== Generazione ZIP: {source_name} ===")
                 excluded  = []
-                zip_bytes = build_zip(conn, source_name, flow, excluded_out=excluded)
+                zip_bytes = build_zip(conn, source_name, flow, excluded_out=excluded,
+                                      sortl_out=sortl_rows if flow.get("customer_ref") else None)
                 write_output_zip(source_name, zip_bytes)
                 write_already_in_sap(source_name, excluded, CSV_NAME)
                 if flow.get("customer_ref"):
@@ -653,6 +691,7 @@ def main():
                     write_test_zip(source_name, lambda: build_zip(conn, source_name, flow, key_filter=keys),
                                    keys, "fornitori")
         flush_discards()
+        write_sortl_xlsx(sortl_rows)
 
     finally:
         conn.close()
