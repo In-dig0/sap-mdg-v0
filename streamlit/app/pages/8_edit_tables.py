@@ -31,6 +31,9 @@ render_sidebar_menu()
 STG_SCHEMA    = "stg"
 AUDIT_COLS    = {"_source", "_loaded_at", "_xlsx_source", "_zip_source"}
 SYSTEM_TABLES = {"check_catalog", "pipeline_runs", "check_states"}
+# Tabelle STG in cui si correggono anche le colonne chiave, tranne la prima (codice dell'oggetto):
+# le righe STG di un codice sostituiscono tutte le righe dell'ERP con lo stesso codice
+EDITABLE_KEY_TABLES = {"S_SUPP_BANK#ZBP_AppoggioBanca_STG", "S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG"}
 
 API_BASE = "http://mdg_fastapi:8000"
 
@@ -124,7 +127,7 @@ def clean_cell(value) -> str:
 
 
 def save_row(table: str, original_row: dict, updated_row: dict,
-             key_cols: list[str]) -> tuple[bool, str | None]:
+             key_cols: list[str], editable_keys: list[str] | None = None) -> tuple[bool, str | None]:
     """
     Aggiorna una riga tramite FastAPI — PATCH /db/schema/stg/tables/{table}/rows.
     Ritorna (aggiornata, errore): l'errore viene mostrato dal chiamante dopo il rerun.
@@ -140,6 +143,7 @@ def save_row(table: str, original_row: dict, updated_row: dict,
                 "updated_row":  updated_row,
                 "key_cols":     key_cols,
                 "audit_cols":   list(AUDIT_COLS),
+                "editable_keys": editable_keys or [],
             },
             timeout=10,
         )
@@ -326,11 +330,15 @@ m1, _ = st.columns([1, 3])
 m1.metric("Righe caricate", len(df))
 
 audit_present = [c for c in df.columns if c in AUDIT_COLS]
-key_present   = [c for c in df.columns if c in set(key_cols)]
+editable_keys = key_cols[1:] if selected_table in EDITABLE_KEY_TABLES else []
+key_present   = [c for c in df.columns if c in set(key_cols) and c not in editable_keys]
 st.caption(
     f"🔒 Sola lettura: **{', '.join(key_present + audit_present)}**  "
-    f"| ✏️ Editabili: **{len([c for c in df.columns if c not in (AUDIT_COLS | set(key_cols))])}** colonne"
+    f"| ✏️ Editabili: **{len([c for c in df.columns if c not in (AUDIT_COLS | set(key_present)) and c != '#'])}** colonne"
 )
+if editable_keys:
+    st.info(f"In questa tabella si correggono anche le chiavi {', '.join(editable_keys)}: le righe di un "
+            f"codice {key_cols[0]} sostituiscono tutte le righe dell'ERP con lo stesso codice.")
 st.divider()
 
 # ── Configurazione AG Grid ───────────────────────────────────────────────────
@@ -581,12 +589,22 @@ if save_clicked:
         n_saved = 0
         errors  = []
 
-        for upd in updated_df.to_dict("records"):
-            upd  = {k: clean_cell(v) for k, v in upd.items()}
-            key  = make_key(upd)
-            orig = orig_by_key.get(key)
+        # Chiavi modificabili: l'abbinamento con la riga originale usa il numero di riga (#)
+        upd_rows = grid_response["data"].to_dict("records")
+        if editable_keys:
+            orig_by_idx = {r["#"]: r for r in st.session_state["_orig_df"].to_dict("records")}
+
+        for upd in upd_rows:
+            idx  = upd.get("#")
+            upd  = {k: clean_cell(v) for k, v in upd.items() if not (k.startswith("[::") or k == "#")}
+            if editable_keys:
+                orig = orig_by_idx.get(idx)
+                orig = {k: clean_cell(v) for k, v in orig.items() if k != "#"} if orig else None
+            else:
+                orig = orig_by_key.get(make_key(upd))
+            key  = make_key(orig or upd)
             if orig and orig != upd:
-                ok, err = save_row(selected_table, orig, upd, key_cols)
+                ok, err = save_row(selected_table, orig, upd, key_cols, editable_keys)
                 if ok:
                     n_saved += 1
                 elif err:

@@ -1943,6 +1943,7 @@ class UpdateRowRequest(BaseModel):
     updated_row:  dict
     key_cols:     list[str]
     audit_cols:   list[str] = ["_source", "_loaded_at", "_xlsx_source", "_zip_source"]
+    editable_keys: list[str] = []   # chiavi modificabili (riga cercata con i valori originali)
 
 
 @app.patch("/db/schema/{schema}/tables/rows", tags=["Database"])
@@ -1950,7 +1951,8 @@ def update_table_row(schema: str, table: str, body: UpdateRowRequest):
     """
     Aggiorna una singola riga identificata dalle colonne chiave.
 
-    - Calcola automaticamente le colonne cambiate (esclude audit e chiavi)
+    - Calcola automaticamente le colonne cambiate (esclude audit e chiavi, tranne le
+      editable_keys: la riga è cercata con i valori originali delle chiavi)
     - Aggiorna _loaded_at al timestamp corrente
     - Ritorna 204 se non ci sono modifiche effettive
     """
@@ -1958,7 +1960,7 @@ def update_table_row(schema: str, table: str, body: UpdateRowRequest):
         raise HTTPException(status_code=400, detail="key_cols non può essere vuoto.")
 
     audit_set = set(body.audit_cols)
-    key_set   = set(body.key_cols)
+    key_set   = set(body.key_cols) - set(body.editable_keys)
 
     changed = {
         col: body.updated_row[col]

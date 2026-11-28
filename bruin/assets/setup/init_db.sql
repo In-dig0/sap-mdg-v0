@@ -241,11 +241,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_suppl_gen_zdm_datigenerali_stg"
 
 -- =============================================================================
 -- stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" — correzioni alle coordinate bancarie dei
--- fornitori (flusso DM06-06a, e vettori DM06-01a), inserite a mano dall'amministratore
--- (pagina Modifica Tabelle). Le colonne del file ERP identificano la riga da correggere
--- (chiave LIFNR + BANKS + BANKL + BANKN + IBAN, valori originali); la riga STG sostituisce
--- interamente quella dell'ERP: colonne non chiave dalla STG, chiavi dalle colonne *_out
--- (vuote = valore originale). _status = 'DELETED' esclude la riga dall'output.
+-- fornitori (flusso DM06-06a, e vettori DM06-01a), inserite e corrette a mano dall'amministratore
+-- (pagina Modifica Tabelle), con le stesse colonne del file ERP. Le righe STG di un fornitore
+-- (LIFNR) sostituiscono tutte le sue coordinate dell'ERP; _status = 'DELETED' esclude la riga.
 -- Usata da prd.merge_banche_fornitori e da stg.fn_banche_fornitori (CK047/CK055/CK214).
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" (
@@ -260,13 +258,38 @@ CREATE TABLE IF NOT EXISTS stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" (
     "KOINH"         TEXT,
     "EBPP_ACCNAME"  TEXT,
     "EMC_USER_ID"   TEXT,
-    "BANKS(k/*)_out" TEXT,
-    "BANKL(k)_out"  TEXT,
-    "BANKN(k)_out"  TEXT,
-    "IBAN(k)_out"   TEXT,
     "_status"       TEXT DEFAULT 'EXISTS',
     "_source"       TEXT,
     "_loaded_at"    TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_supp_bank_zbp_appoggiobanca_stg"
     ON stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" ("LIFNR(k/*)", "BANKS(k/*)", "BANKL(k)", "BANKN(k)", "IBAN(k)");
+
+-- =============================================================================
+-- stg."S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG" — correzioni alle coordinate bancarie dei
+-- clienti estesi a fornitori (flusso DM06-05a, raw."S_SUPP_BANK#ZBP_AddAppoggioBanca"; nello ZIP
+-- S_SUPPL_BANK#ZBP_AddAppoggioBanca.csv), con le stesse colonne del file ERP e le stesse regole
+-- della tabella sopra: le righe STG di un fornitore (LIFNR) sostituiscono tutte le sue coordinate
+-- dell'ERP; _status = 'DELETED' esclude la riga.
+-- Usata da prd.merge_banche_fornitori e da stg.fn_banche_fornitori (CK047/CK055/CK214/CK418).
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS stg."S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG" (
+    "LIFNR(k/*)"    TEXT,
+    "RUN_ID(k/*)"   TEXT,
+    "BANKS(k/*)"    TEXT,
+    "BANKL(k)"      TEXT,
+    "BANKN(k)"      TEXT,
+    "IBAN(k)"       TEXT,
+    "BKONT"         TEXT,
+    "XEZER"         TEXT,
+    "BKREF"         TEXT,
+    "KOINH"         TEXT,
+    "EBPP_ACCNAME"  TEXT,
+    "EMC_USER_ID"   TEXT,
+    "_status"       TEXT DEFAULT 'EXISTS',
+    "_source"       TEXT,
+    "_loaded_at"    TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "uidx_s_suppl_bank_zbp_addappoggiobanca_stg"
+    ON stg."S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG"
+       ("LIFNR(k/*)", "RUN_ID(k/*)", "BANKS(k/*)", "BANKL(k)", "BANKN(k)", "IBAN(k)");

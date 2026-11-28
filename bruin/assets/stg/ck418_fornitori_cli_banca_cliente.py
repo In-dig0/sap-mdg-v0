@@ -9,6 +9,8 @@ description: >
   CK418 — CROSS_TABLE: Clienti estesi a fornitori (flusso DM06-05a): coordinate bancarie del
   fornitore (S_SUPP_BANK#ZBP_AddAppoggioBanca) confrontate con quelle del cliente di
   riferimento già caricato in SAP (prd."S_CUST_BANK_DATA#ZBP-AppoggioBanca", tramite REF_KUNNR).
+  Coordinate da stg.fn_banche_fornitori(), con le correzioni di
+  stg."S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG".
     - IBAN uguale a uno del cliente (stg.fn_iban_uguale_cliente): Ok, la riga non è
       esportata nello ZIP (la coordinata è già sul BP in SAP);
     - IBAN diverso, o cliente senza coordinate bancarie: Warning, la riga è esportata.
@@ -36,7 +38,7 @@ SELECT 'S_SUPP_BANK#ZBP_AddAppoggioBanca', a."LIFNR(k/*)",
        a."_source",
        'IBAN [' || TRIM(a."IBAN(k)") || '] uguale a quello del cliente [' || fc.kunnr
            || ']: riga non esportata'
-FROM raw."S_SUPP_BANK#ZBP_AddAppoggioBanca" a
+FROM stg.fn_banche_fornitori() a
 JOIN stg.fn_fornitori_da_clienti() fc ON fc.lifnr = TRIM(a."LIFNR(k/*)")
 LEFT JOIN (
     SELECT TRIM("KUNNR(k/*)") AS kunnr, string_agg(TRIM("IBAN(k)"), ', ' ORDER BY "IBAN(k)") AS iban
@@ -44,6 +46,7 @@ LEFT JOIN (
     WHERE COALESCE(TRIM("IBAN(k)"), '') <> ''
     GROUP BY 1
 ) cli ON cli.kunnr = fc.kunnr
+WHERE a.source_table = 'S_SUPP_BANK#ZBP_AddAppoggioBanca'
 """
 
 if __name__ == "__main__":

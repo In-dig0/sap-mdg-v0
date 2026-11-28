@@ -349,7 +349,8 @@ def merge_table(cur, raw_schema: str, raw_table: str,
                 bank_ue_banks_col: str | None = None,
                 bank_ue_check_id: str = "CK055/CK056",
                 bank_incomplete_filter: bool = False,
-                bank_incomplete_check_id: str = "CK213/CK214"):
+                bank_incomplete_check_id: str = "CK213/CK214",
+                stg_replace_by: str | None = None):
     """
     Merge raw + stg -> prd.
     - Colonne comuni: COALESCE(stg.col, raw.col) — preferenza a stg
@@ -360,6 +361,10 @@ def merge_table(cur, raw_schema: str, raw_table: str,
     - _status esclusa da prd
     - Record stg con _status='DELETED' esclusi dal JOIN
     - Se la tabella STG non esiste, usa solo raw (nessun JOIN).
+    - stg_replace_by (es. "LIFNR(k/*)"): le righe STG di un codice sostituiscono TUTTE le righe
+      raw con lo stesso codice (chiavi comprese, corrette direttamente nelle colonne della STG);
+      righe STG con _status='DELETED' escluse; _source e _loaded_at dalle righe raw del codice (ZIP
+      di destinazione), altrimenti quello della STG. Nessun JOIN per chiave e nessuna *_out.
     - I filtri (VIES, CK047/CK048, banche estere, coordinate incomplete) e i loro log
       lavorano sui valori effettivi (raw con le correzioni STG), non su quelli dell'ERP:
       una coordinata corretta in STG non viene più scartata per il valore originale.
@@ -444,7 +449,26 @@ def merge_table(cur, raw_schema: str, raw_table: str,
 
     # ---- Sorgente: righe raw con le correzioni STG (valori effettivi), senza le DELETED.
     # Filtri e log lavorano su questa sorgente con l'alias raw.
-    if has_stg:
+    if has_stg and stg_replace_by:
+        rk = q(stg_replace_by)
+        stg_col_set = set(stg_cols)
+        stg_parts = []
+        for col in raw_cols:
+            if col in ("_source", "_loaded_at"):
+                stg_parts.append(f'COALESCE((SELECT MAX(r2.{q(col)}) FROM {raw_fqt} r2 '
+                                 f'WHERE TRIM(r2.{rk}) = TRIM(s.{rk})), s.{q(col)}) AS {q(col)}')
+            elif col in stg_col_set:
+                stg_parts.append(f's.{q(col)}')
+            else:
+                stg_parts.append(f'NULL AS {q(col)}')
+        log.info(f"  Righe STG sostitutive per {stg_replace_by}")
+        src = (f"""(SELECT raw.* FROM {raw_fqt} raw
+            WHERE NOT EXISTS (SELECT 1 FROM {stg_fqt} s WHERE TRIM(s.{rk}) = TRIM(raw.{rk}))
+            UNION ALL
+            SELECT """ + ", ".join(stg_parts) + f"""
+            FROM {stg_fqt} s
+            WHERE COALESCE(s."_status", '') <> 'DELETED')""")
+    elif has_stg:
         src_parts = []
         for col in raw_cols:
             expr = f'raw.{q(col)}' if col in ("_source", "_loaded_at") else effective(col)

@@ -5,10 +5,11 @@ description: >
   Merge raw → prd."S_SUPP_BANK#ZBP_AppoggioBanca" e, con le stesse regole, delle banche
   dei clienti estesi a fornitori (flusso DM06-05a, se caricato) →
   prd."S_SUPP_BANK#ZBP_AddAppoggioBanca".
-  - Correzioni dell'amministratore in stg."<tabella>_STG" (pagina Modifica Tabelle): la riga STG
-    con la stessa chiave originale (LIFNR + BANKS + BANKL + BANKN + IBAN) sostituisce interamente
-    quella dell'ERP; le chiavi corrette sono nelle colonne *_out (vuote = valore originale);
-    _status = 'DELETED' esclude la riga. I filtri sotto lavorano sui valori corretti.
+  - Correzioni dell'amministratore in stg."S_SUPP_BANK#ZBP_AppoggioBanca_STG" e
+    stg."S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG" (pagina Modifica Tabelle, stesse
+    colonne del file ERP corrette direttamente): le righe STG di un fornitore (LIFNR) sostituiscono
+    tutte le sue coordinate dell'ERP; _status = 'DELETED' esclude la riga. I filtri sotto
+    lavorano sui valori corretti.
   - _source e _loaded_at da raw
   - _status esclusa
   - Filtro CK047: se BANKS(k/*)='IT' e BANKL(k) non è presente in
@@ -40,15 +41,19 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 
-# Tabelle delle coordinate bancarie dei fornitori: ZBP (06a) e clienti estesi a fornitori (05a)
-BANK_TABLES = ["S_SUPP_BANK#ZBP_AppoggioBanca", "S_SUPP_BANK#ZBP_AddAppoggioBanca"]
+# Tabelle delle coordinate bancarie dei fornitori -> tabella STG delle correzioni:
+# ZBP (06a) e clienti estesi a fornitori (05a, STG con il nome del file nello ZIP)
+BANK_TABLES = {
+    "S_SUPP_BANK#ZBP_AppoggioBanca":    "S_SUPP_BANK#ZBP_AppoggioBanca_STG",
+    "S_SUPP_BANK#ZBP_AddAppoggioBanca": "S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG",
+}
 
 
-def merge_bank_table(cur, table: str):
+def merge_bank_table(cur, table: str, stg_table: str):
     merge_table(
         cur,
         raw_schema="raw", raw_table=table,
-        stg_schema="stg", stg_table=f"{table}_STG",
+        stg_schema="stg", stg_table=stg_table,
         prd_table=table,
         ck047_filter=True,
         ck047_lifnr_col="LIFNR(k/*)",
@@ -58,6 +63,7 @@ def merge_bank_table(cur, table: str):
         bank_ue_check_id="CK055",
         bank_incomplete_filter=True,
         bank_incomplete_check_id="CK214",
+        stg_replace_by="LIFNR(k/*)",
     )
 
 
@@ -67,8 +73,8 @@ def main():
         with conn:
             with conn.cursor() as cur:
                 ensure_prd_schema(cur)
-                for table in BANK_TABLES:
-                    merge_bank_table(cur, table)
+                for table, stg_table in BANK_TABLES.items():
+                    merge_bank_table(cur, table, stg_table)
     finally:
         conn.close()
     log.info("=== prd.merge_banche_fornitori completato ===")
