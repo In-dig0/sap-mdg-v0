@@ -7,6 +7,11 @@ description: >
   Logica: record presenti in raw ma assenti in stg (per chiave k) → INSERT con _status='NEW'.
   I record restano NEW fino a revisione manuale dall'utente.
   Le colonne chiave sono rilevate automaticamente dal suffisso (k) nel nome.
+  Coordinate bancarie dei fornitori (06a S_SUPP_BANK#ZBP_AppoggioBanca_STG, 05a
+  S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG): solo le banche estere (BANKS <> IT) dei fornitori
+  (LIFNR) non ancora presenti nella STG, con _status='NEW'; i fornitori già nella STG (qualunque
+  stato) non sono toccati. Poiché le righe STG di un fornitore sostituiscono tutte le sue
+  coordinate dell'ERP, per un fornitore con banche estere e italiane vengono copiate tutte.
 depends:
   - ingestion.ingest_others_to_stg
   - stg.add_str_suppl3
@@ -48,6 +53,15 @@ TABLE_PAIRS = [
         'stg',  'S_SUPPL_GEN#ZDM_DatiGenerali_STG',
     ),
 ]
+
+
+# Coordinate bancarie dei fornitori: (tabella raw, tabella STG); solo banche estere
+BANK_PAIRS = [
+    ("S_SUPP_BANK#ZBP_AppoggioBanca",    "S_SUPP_BANK#ZBP_AppoggioBanca_STG"),
+    ("S_SUPP_BANK#ZBP_AddAppoggioBanca", "S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG"),
+]
+BANK_LIFNR = "LIFNR(k/*)"
+BANK_BANKS = "BANKS(k/*)"
 
 
 def q(name: str) -> str:
@@ -190,11 +204,51 @@ def process_pair(conn, raw_schema: str, raw_table: str,
         conn.commit()
 
 
+def insert_new_foreign_banks(conn, raw_table: str, stg_table: str):
+    """
+    Copia in stg le coordinate bancarie dei fornitori con almeno una banca estera
+    (BANKS <> IT) e senza righe nella STG: le banche estere e, se il fornitore ne ha, anche
+    quelle italiane (le righe STG sostituiscono tutte le coordinate ERP del fornitore).
+    _source dal file di origine (raw), _status='NEW'.
+    """
+    raw_fqt, stg_fqt = f"raw.{q(raw_table)}", f"stg.{q(stg_table)}"
+    log.info(f"=== {raw_fqt}  →  {stg_fqt} (banche estere) ===")
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass(%s), to_regclass(%s)", (raw_fqt, stg_fqt))
+        raw_ok, stg_ok = cur.fetchone()
+        if not raw_ok or not stg_ok:
+            log.warning(f"  Tabella {'raw' if not raw_ok else 'stg'} non trovata — skip.")
+            return
+        cur.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = 'raw' "
+                    "AND table_name = %s", (raw_table,))
+        raw_cols = {r[0] for r in cur.fetchall()}
+        cols = [c for c in get_stg_columns(cur, "stg", stg_table) if c in raw_cols]
+        lifnr, banks = q(BANK_LIFNR), q(BANK_BANKS)
+        col_list = ", ".join(q(c) for c in cols)
+        cur.execute(f"""
+            INSERT INTO {stg_fqt} ({col_list}, "_source", "_status", "_loaded_at")
+            SELECT {", ".join(f"raw.{q(c)}" for c in cols)}, raw."_source", 'NEW', NOW()
+            FROM {raw_fqt} raw
+            WHERE TRIM(raw.{lifnr}) IN (
+                      SELECT TRIM(r.{lifnr}) FROM {raw_fqt} r
+                      WHERE UPPER(TRIM(COALESCE(r.{banks}, ''))) NOT IN ('', 'IT'))
+              AND NOT EXISTS (SELECT 1 FROM {stg_fqt} s WHERE TRIM(s.{lifnr}) = TRIM(raw.{lifnr}))
+            ON CONFLICT DO NOTHING
+            RETURNING TRIM({lifnr})
+        """)
+        new_lifnr = [r[0] for r in cur.fetchall()]
+        log.info(f"  Nuove coordinate bancarie inserite (NEW): {len(new_lifnr)} "
+                 f"di {len(set(new_lifnr))} fornitori")
+    conn.commit()
+
+
 def main():
     conn = get_connection()
     try:
         for raw_schema, raw_table, stg_schema, stg_table in TABLE_PAIRS:
             process_pair(conn, raw_schema, raw_table, stg_schema, stg_table)
+        for raw_table, stg_table in BANK_PAIRS:
+            insert_new_foreign_banks(conn, raw_table, stg_table)
     finally:
         conn.close()
     log.info("=== detect_new_records completato ===")
