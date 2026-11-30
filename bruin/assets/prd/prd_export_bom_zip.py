@@ -6,8 +6,9 @@ description: >
   Tabelle coinvolte:
     - S_BOM_HEADER  (intestazioni distinta base)
     - S_BOM_ITEM    (componenti distinta base)
-  Nessuna esclusione di record orfani (CK406 segnala le anomalie nel report
-  qualita, ma non blocca la scrittura dell'output).
+  Con l'esclusione dall'output di CK406 attiva nel catalogo (default: attivata), le posizioni
+  (S_BOM_ITEM) senza testata in S_BOM_HEADER con stesso MATNR e WERKS non sono esportate e
+  finiscono in S_BOM_ITEM_discarded.xlsx.
   Con l'esclusione dall'output di CK527 attiva nel catalogo (default: disattivata), le
   distinte con materiale padre o un componente non ancora migrati in SAP non sono esportate:
   testata e tutte le posizioni (chiave MATNR, WERKS, STLAN, STLAL) finiscono in
@@ -111,7 +112,23 @@ def get_excluded_boms(conn) -> dict:
     return boms
 
 
-def fetch_table_csv(conn, table, source_name, cols, excluded):
+ORPHAN_CHECK  = "CK406"
+ORPHAN_REASON = "Posizione senza testata della distinta in S_BOM_HEADER (stesso MATNR e WERKS)"
+
+
+def get_header_pairs(conn) -> set | None:
+    """
+    CK406: coppie (MATNR, WERKS) delle testate, per escludere le posizioni orfane; None se
+    l'esclusione dall'output di CK406 non è attiva.
+    """
+    with conn.cursor() as cur:
+        if not exclusion_enabled(cur, ORPHAN_CHECK):
+            return None
+        cur.execute('SELECT DISTINCT "MATNR(k/*)", "WERKS(k)" FROM raw."S_BOM_HEADER"')
+        return set(cur.fetchall())
+
+
+def fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs=None):
     fqt      = "raw." + q(table)
     col_list = ", ".join(q(c) for c in cols)
     with conn.cursor() as cur:
@@ -125,6 +142,14 @@ def fetch_table_csv(conn, table, source_name, cols, excluded):
             sel = [r for r in discarded if excluded[bom_key(r)][0] == check_id]
             add_discards(table, cols, sel, check_id, excluded[bom_key(sel[0])][1])
         rows = [row for row in rows if bom_key(row) not in excluded]
+    if header_pairs is not None and table == "S_BOM_ITEM":
+        mi, wi = cols.index("MATNR(k/*)"), cols.index("WERKS(k)")
+        orphans = [row for row in rows if (row[mi], row[wi]) not in header_pairs]
+        if orphans:
+            add_discards(table, cols, orphans, ORPHAN_CHECK, ORPHAN_REASON)
+            log.warning("  *** [%s] %d posizioni senza testata ESCLUSE da '%s'",
+                        ORPHAN_CHECK, len(orphans), source_name)
+            rows = [row for row in rows if (row[mi], row[wi]) in header_pairs]
 
     def sanitize(val):
         if val is None: return ""
@@ -139,7 +164,7 @@ def fetch_table_csv(conn, table, source_name, cols, excluded):
     return buf.getvalue().encode("utf-8")
 
 
-def build_zip(conn, source_name, cols_map, excluded):
+def build_zip(conn, source_name, cols_map, excluded, header_pairs=None):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for table in RAW_TABLES:
@@ -147,7 +172,7 @@ def build_zip(conn, source_name, cols_map, excluded):
             if not cols:
                 log.warning("  SKIP raw.%s — tabella non trovata o senza colonne", table)
                 continue
-            csv_bytes = fetch_table_csv(conn, table, source_name, cols, excluded)
+            csv_bytes = fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs)
             n_rows = csv_bytes.count(b"\r\n") - 1
             if n_rows <= 0:
                 log.info("  raw.%s: 0 righe per '%s' — skip", table, source_name)
@@ -181,10 +206,11 @@ def main():
             else:
                 log.warning("  raw.%s — tabella non trovata, verra omessa.", table)
         excluded = get_excluded_boms(conn)
+        header_pairs = get_header_pairs(conn)
         log.info("Sorgenti trovate: %s", sources)
         for source_name in sources:
             log.info("=== Generazione ZIP: %s ===", source_name)
-            zip_bytes   = build_zip(conn, source_name, cols_map, excluded)
+            zip_bytes   = build_zip(conn, source_name, cols_map, excluded, header_pairs)
             output_path = output_zip_path(OUTPUT_DIR, source_name)
             with open(output_path, "wb") as f:
                 f.write(zip_bytes)
