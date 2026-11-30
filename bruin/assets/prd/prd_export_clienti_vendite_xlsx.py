@@ -5,7 +5,7 @@ description: >
   Genera i file Excel con le informazioni che l'ERP passa in campi dei dati di vendita usati
   in "override" (S_CUST_SALES_DATA#ZBP-DatiVendite), da caricare in SAP a parte:
     - Clienti_fattura_email.xlsx: invio fattura via email, clienti con INCO3_L = 'E';
-      colonne KUNNR, KSCHL (messaggio fattura = ZDMO);
+      colonne KSCHL (messaggio fattura = ZDM0), KUNNR;
     - Clienti_SpeseIncasso.xlsx: addebito spese incasso, clienti con PERRL valorizzato, una riga
       per cliente e area di vendita; colonne del modello SAP: KSCHL (ZMCD), VKORG, VTWEG, KUNNR,
       DESC_KUNNR (descrizione del BP in BUT000), CODCLI_OLD (codice cliente del vecchio ERP), ZTERM (condizione di pagamento dei dati di vendita), DUMMY_01, VALORE_MAGGIORAZIONE (1,55),
@@ -57,9 +57,9 @@ BUT000_TABLE = "SAP_EXPORT_BUT000"
 LEGACY_NAMES = ["Clienti_ZDMO"]   # nomi dei file delle versioni precedenti, rimossi a ogni run
 
 # Un file per campo in override: nome base, campo, valore richiesto (None = qualsiasi valore
-# non vuoto), intestazione della seconda colonna, valore scritto (None = valore del campo), descrizione
+# non vuoto), intestazione della prima colonna (seconda KUNNR), valore scritto (None = valore del campo), descrizione
 OUTPUTS = [
-    ("Clienti_fattura_email", "INCO3_L", "E", "KSCHL", "ZDMO", "invio fattura via email (messaggio ZDMO)"),
+    ("Clienti_fattura_email", "INCO3_L", "E", "KSCHL", "ZDM0", "invio fattura via email (messaggio ZDM0)"),
 ]
 # Condizioni per cliente e area di vendita (spese incasso, spese imballo), nel formato delle
 # condizioni SAP: nome file, campo, descrizione, KSCHL, valore (None = valore del campo),
@@ -171,9 +171,9 @@ def export_one(cur, name, field, required, header, fixed, label):
 
     wb = Workbook(write_only=True)
     ws = wb.create_sheet(name)
-    ws.append(["KUNNR", header])
+    ws.append([header, "KUNNR"])
     for partner, value in sorted(ok):
-        ws.append([partner, value])
+        ws.append([value, partner])
     output_file = excel_output_path(output_name)
     wb.save(output_file)
     log.info("  ✓  %s  (%d clienti, %s; %d esclusi)", output_file, len(ok), label,
