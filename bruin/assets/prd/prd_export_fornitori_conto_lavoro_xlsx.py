@@ -7,8 +7,9 @@ description: >
       S_EINE#INFORDATIACQ con ESOKZ = 3, fornitore LIFNR(*) di S_EINA#INFORMATFOR),
       trascodificati con il codice SAP come nell'export degli info record (BU_SORT1 di
       ref.SAP_EXPORT_BUT000 o, per i fornitori 05a, REF_KUNNR tramite BU_SORT2);
-    - Fase: fornitori dei contratti (DM14_CONTRATTI, S_EKKO#CONTRATTI), LIFNR(*) già codice SAP
-      (se non è in BUT000 si prova il codice legacy UNSEZ tramite BU_SORT1).
+    - Fase: fornitori dei contratti (DM14_CONTRATTI, S_EKKO#CONTRATTI): BP SAP del codice legacy
+      UNSEZ trascodificato come sopra (il LIFNR(*) del file non è affidabile, come in
+      prd.export_contratti_zip); se UNSEZ non ha un BP SAP si usa LIFNR(*), se è un BP di BUT000.
   Colonne: LIFNR (codice fornitore SAP), DESCRIZIONE (NAME_ORG1 + NAME_ORG2 di BUT000, per le
   persone fisiche nome e cognome), Conto lavoro pieno (SI/NO), Conto lavoro di fase (SI/NO):
   una riga per fornitore.
@@ -62,12 +63,12 @@ SQL_FULL = f"""
     WHERE TRIM(e."ESOKZ(k/*)") = '3' AND TRIM(COALESCE(a."LIFNR(*)", '')) <> ''
     GROUP BY 1 ORDER BY 1
 """
-# Conto lavoro di fase: fornitori (codice SAP e codice legacy UNSEZ) dei contratti
+# Conto lavoro di fase: fornitori (LIFNR del file e codice legacy UNSEZ) dei contratti
 SQL_PHASE = f"""
-    SELECT TRIM("LIFNR(*)"), MIN(TRIM(COALESCE("UNSEZ", ''))), COUNT(DISTINCT "LEGACY_NUMBER(k/*)")
+    SELECT TRIM(COALESCE("LIFNR(*)", '')), TRIM(COALESCE("UNSEZ", '')), COUNT(DISTINCT "LEGACY_NUMBER(k/*)")
     FROM raw."{CONTRACT_TABLE}"
-    WHERE TRIM(COALESCE("LIFNR(*)", '')) <> ''
-    GROUP BY 1 ORDER BY 1
+    WHERE TRIM(COALESCE("LIFNR(*)", '')) <> '' OR TRIM(COALESCE("UNSEZ", '')) <> ''
+    GROUP BY 1, 2 ORDER BY 1, 2
 """
 # Descrizione dei BP SAP
 SQL_NAMES = f"""
@@ -122,7 +123,7 @@ def main():
         else:
             discarded.append((FULL, "DM07 info record (ESOKZ = 3)", lifnr, lifnr, f"{n_infnr} info record"))
     for lifnr, unsez, n_contracts in phase:
-        sap = lifnr if lifnr in names else lifnr_map.get(unsez)
+        sap = lifnr_map.get(unsez) or (lifnr if lifnr in names else None)
         if sap:
             out[(sap, PHASE)] = names.get(sap, "")
         else:

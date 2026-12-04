@@ -30,6 +30,7 @@ depends:
   - prd.export_cicli_lavoro_zip
   - prd.export_custmat_zip
   - prd.export_ordini_acquisto_zip
+  - prd.export_contratti_zip
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
 @bruin """
@@ -47,6 +48,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from prd_export_clienti_zip import PRD_CSV_NAME as PRD_CSV_NAME_CLIENTI
 from prd_export_dest_merci_zip import PRD_CSV_NAME as PRD_CSV_NAME_DM
 from prd_export_suppliers_zip import CSV_NAME as CSV_NAME_FORNITORI
+from prd_export_contratti_zip import ZIP_PREFIX as CONTRATTI_ZIP, TABLE_SUFFIX as CONTRATTI_SUFFIX
 from prd_discard_lib import DISCARDED_DIR, REPORT_DIR, count_discarded, read_xlsx, write_xlsx
 
 # Tabelle prd con nome diverso dalla tabella raw corrispondente
@@ -254,6 +256,8 @@ def main():
         for zf_name in zip_files:
             zf_path = os.path.join(OUTPUT_DIR, zf_name)
             csv_rows = count_csv_rows(zf_path)
+            if zf_name.startswith(CONTRATTI_ZIP):   # CSV dei contratti -> raw."<nome>#CONTRATTI"
+                csv_rows = {t + CONTRATTI_SUFFIX: n for t, n in csv_rows.items()}
             for table, n in csv_rows.items():
                 if table in zip_counts:
                     # Tabella presente in più ZIP (es. stessa tabella su sorgenti diverse)

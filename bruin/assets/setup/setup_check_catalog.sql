@@ -589,6 +589,10 @@ VALUES
      'ROUTING','S_OPERATION / S_OPERATION_STG','WORK_CNTR + WERKS_WORK_CNTR',
      'SAP_EXPORT_CRHD (ARBPL + WERKS); file ERP dopo la trascodifica SAP_TRASCO_CDLAV','Error','SAP_REF',TRUE,NOW()),
 
+    ('CK538','Contratti di acquisto, posizioni: il materiale non deve essere in stato 07 o 08 in SAP nella divisione',
+     'PO','S_EKPO#CONTRATTI','MATNR + WERKS',
+     'SAP_EXPORT_MARC (MATNR + WERKS, MMSTA)','Error','CROSS_SOURCE',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
