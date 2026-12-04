@@ -15,7 +15,7 @@ INSERT INTO stg.check_results (
 )
 SELECT
     'S_BOM_ITEM'                                    AS source_table,
-    'MAT'                                           AS category,
+    'BOM'                                           AS category,
     item."MATNR(k/*)"                               AS object_key,
     'CK406'                                         AS check_id,
     CASE

@@ -18,7 +18,7 @@ INSERT INTO stg.check_results (
 )
 SELECT
     'S_BOM_ITEM'                                  AS source_table,
-    'MAT'                                         AS category,
+    'BOM'                                         AS category,
     bom."MATNR(k/*)" || '|' || bom."WERKS(k)" || '|' || bom."STLAN(k/*)" || '|' ||
     bom."STLAL(k/*)" || '|' || bom."ITMID(k/*)"   AS object_key,
     'CK505'                                       AS check_id,
