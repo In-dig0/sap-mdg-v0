@@ -9,6 +9,9 @@ description: >
   Con l'esclusione dall'output di CK406 attiva nel catalogo (default: attivata), le posizioni
   (S_BOM_ITEM) senza testata in S_BOM_HEADER con stesso MATNR e WERKS non sono esportate e
   finiscono in S_BOM_ITEM_discarded.xlsx.
+  Con l'esclusione dall'output di CK428 attiva (default: attivata), le posizioni con un
+  componente (IDNRK) già presente nella stessa distinta (MATNR, WERKS, STLAN, STLAL) non sono
+  esportate: resta la prima occorrenza (POSNR più basso), le successive finiscono negli scarti.
   Con l'esclusione dall'output di CK527 attiva nel catalogo (default: disattivata), le
   distinte con materiale padre o un componente non ancora migrati in SAP non sono esportate:
   testata e tutte le posizioni (chiave MATNR, WERKS, STLAN, STLAL) finiscono in
@@ -21,6 +24,7 @@ description: >
   Output: /project/datalake/out_source_mdg/<_source>
 depends:
   - stg.ck406_bom_item_header_orphans
+  - stg.ck428_bom_item_componente_duplicato
   - stg.ck527_bom_materiale_in_sap_marc
   - stg.ck505_bom_item_in_marc
 @bruin """
@@ -128,7 +132,35 @@ def get_header_pairs(conn) -> set | None:
         return set(cur.fetchall())
 
 
-def fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs=None):
+DUP_CHECK  = "CK428"
+DUP_REASON = "Componente già presente nella distinta in una posizione precedente (POSNR più basso)"
+
+
+def split_duplicate_components(rows, cols):
+    """
+    CK428: divide le posizioni in (da tenere, duplicate). Per ogni distinta (BOM_KEY_COLS) e
+    componente IDNRK valorizzato resta la posizione con POSNR più basso (a parità, ITMID).
+    """
+    key_idx = [cols.index(c) for c in BOM_KEY_COLS]
+    ci, pi, ii = cols.index("IDNRK"), cols.index("POSNR(*)"), cols.index("ITMID(k/*)")
+    first = {}
+    for n, row in enumerate(rows):
+        comp = (row[ci] or "").strip()
+        if not comp:
+            continue
+        key = (*(row[i] for i in key_idx), comp)
+        order = (int(row[pi]) if (row[pi] or "").strip().isdigit() else 0, row[ii] or "", n)
+        if key not in first or order < first[key][0]:
+            first[key] = (order, n)
+    keep_n = {n for _, n in first.values()}
+    kept, dups = [], []
+    for n, row in enumerate(rows):
+        is_dup = (row[ci] or "").strip() and n not in keep_n
+        (dups if is_dup else kept).append(row)
+    return kept, dups
+
+
+def fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs=None, drop_dups=False):
     fqt      = "raw." + q(table)
     col_list = ", ".join(q(c) for c in cols)
     with conn.cursor() as cur:
@@ -150,6 +182,12 @@ def fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs=None)
             log.warning("  *** [%s] %d posizioni senza testata ESCLUSE da '%s'",
                         ORPHAN_CHECK, len(orphans), source_name)
             rows = [row for row in rows if (row[mi], row[wi]) in header_pairs]
+    if drop_dups and table == "S_BOM_ITEM":
+        rows, dups = split_duplicate_components(rows, cols)
+        if dups:
+            add_discards(table, cols, dups, DUP_CHECK, DUP_REASON)
+            log.warning("  *** [%s] %d posizioni con componente ripetuto nella distinta ESCLUSE da '%s'",
+                        DUP_CHECK, len(dups), source_name)
 
     def sanitize(val):
         if val is None: return ""
@@ -164,7 +202,7 @@ def fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs=None)
     return buf.getvalue().encode("utf-8")
 
 
-def build_zip(conn, source_name, cols_map, excluded, header_pairs=None):
+def build_zip(conn, source_name, cols_map, excluded, header_pairs=None, drop_dups=False):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for table in RAW_TABLES:
@@ -172,7 +210,7 @@ def build_zip(conn, source_name, cols_map, excluded, header_pairs=None):
             if not cols:
                 log.warning("  SKIP raw.%s — tabella non trovata o senza colonne", table)
                 continue
-            csv_bytes = fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs)
+            csv_bytes = fetch_table_csv(conn, table, source_name, cols, excluded, header_pairs, drop_dups)
             n_rows = csv_bytes.count(b"\r\n") - 1
             if n_rows <= 0:
                 log.info("  raw.%s: 0 righe per '%s' — skip", table, source_name)
@@ -207,10 +245,12 @@ def main():
                 log.warning("  raw.%s — tabella non trovata, verra omessa.", table)
         excluded = get_excluded_boms(conn)
         header_pairs = get_header_pairs(conn)
+        with conn.cursor() as cur:
+            drop_dups = exclusion_enabled(cur, DUP_CHECK)
         log.info("Sorgenti trovate: %s", sources)
         for source_name in sources:
             log.info("=== Generazione ZIP: %s ===", source_name)
-            zip_bytes   = build_zip(conn, source_name, cols_map, excluded, header_pairs)
+            zip_bytes   = build_zip(conn, source_name, cols_map, excluded, header_pairs, drop_dups)
             output_path = output_zip_path(OUTPUT_DIR, source_name)
             with open(output_path, "wb") as f:
                 f.write(zip_bytes)

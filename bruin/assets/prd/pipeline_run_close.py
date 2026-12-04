@@ -71,6 +71,7 @@ depends:
   - stg.ck412_zdm_ruoli
   - stg.ck413_customer_ruoli
   - stg.ck427_zdm_fornitori_ruoli
+  - stg.ck428_bom_item_componente_duplicato
   - stg.ck414_customer_partner_we_sap
   - stg.ck516_inforecord_aplfz_plifz
   - stg.ck518_add_interlocutore_cli_customer

@@ -449,6 +449,10 @@ VALUES
      'BP','S_ROLES#ZDM_RuoliFornitori','LIFNR(k/*) + BP_ROLE(k/*)',
      'raw.S_SUPPL_GEN#ZDM_DatiGenerali (LIFNR(k/*))','Error','CROSS_TABLE',TRUE,NOW()),
 
+    ('CK428','Distinte base: un componente non deve comparire più volte nella stessa distinta (posizioni diverse)',
+     'BOM','S_BOM_ITEM','MATNR(k/*) + WERKS(k) + STLAN(k/*) + STLAL(k/*) + IDNRK',
+     'raw.S_BOM_ITEM (prima posizione del componente)','Error','CROSS_TABLE',TRUE,NOW()),
+
     -- CROSS_SOURCE — CK501-CK506
     ('CK501','Materiali prodotti internamente o misti: deve esistere la distinta base (esclusi i materiali in stato 01 e 08)',
      'MAT','S_MARC','BESKZ',
@@ -639,7 +643,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029');
 --   CK537 operazioni dei cicli (prd.export_cicli_lavoro_zip), CK016 tipo materiale
 --   (prd.export_materiali_zip) e CK505 componenti delle distinte (prd.export_bom_zip, esclusa
 --   l'intera distinta): supportati, default disattivato.
---   CK406 posizioni delle distinte senza testata (prd.export_bom_zip): default attivato.
+--   CK406 posizioni delle distinte senza testata e CK428 componenti ripetuti nella distinta
+--   (esclusa la posizione duplicata, resta la prima) (prd.export_bom_zip): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -649,7 +654,7 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
-        'CK406'),
+        'CK406', 'CK428'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -657,4 +662,4 @@ SET exclude_supported = check_id IN (
         'CK048', 'CK056', 'CK213', 'CK802',
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
-        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406');
+        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428');
