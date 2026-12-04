@@ -304,7 +304,7 @@ def render_tab_controllo():
 
     try:
         df = run_query(f"""
-            SELECT check_id, check_desc, check_type, severity,
+            SELECT check_id, check_desc, category, check_type, severity,
                    target_table, target_field, ref_table, is_active,
                    exclude_supported, exclude_output, updated_at
             FROM stg.check_catalog
@@ -442,6 +442,10 @@ def render_tab_controllo():
                         f'{row["check_desc"]}</span>',
                         unsafe_allow_html=True,
                     )
+                    category = str(row["category"] or "").strip() if pd.notna(row["category"]) else ""
+                    if category:
+                        label_cat = CATEGORY_LABELS.get(category)
+                        st.caption(f"Categoria: **{category}**" + (f" — {label_cat}" if label_cat else ""))
                 with col_meta:
                     st.markdown("<br>", unsafe_allow_html=True)
                     st.caption(f"Tabella: `{row['target_table']}`")
