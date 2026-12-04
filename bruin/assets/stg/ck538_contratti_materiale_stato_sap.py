@@ -9,7 +9,8 @@ description: >
   divisione MMSTA "07" o "08" (ref.SAP_EXPORT_MARC, MATNR + WERKS; confronto senza spazi
   iniziali e finali). Un esito per posizione con materiale; le posizioni il cui materiale non è
   in SAP_EXPORT_MARC nella divisione sono Ok (non sono oggetto di questo controllo).
-  Solo segnalazione: le posizioni sono comunque esportate (prd.export_contratti_zip).
+  Con l'esclusione dall'output attiva nel catalogo (default: attivata) le posizioni in errore non
+  sono esportate (prd.export_contratti_zip: righe di S_EKPO, S_EKKN e ZS_SCALES della posizione).
   Chiave: LEGACY_NUMBER|EBELP. Saltato se SAP_EXPORT_MARC o i contratti non sono caricati.
 @bruin """
 

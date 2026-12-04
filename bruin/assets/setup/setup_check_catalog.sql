@@ -649,6 +649,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029');
 --   l'intera distinta): supportati, default disattivato.
 --   CK406 posizioni delle distinte senza testata e CK428 componenti ripetuti nella distinta
 --   (esclusa la posizione duplicata, resta la prima) (prd.export_bom_zip): default attivato.
+--   CK538 posizioni dei contratti con materiale in stato 07/08 in SAP (prd.export_contratti_zip,
+--   righe di S_EKPO, S_EKKN e ZS_SCALES della posizione): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -658,7 +660,7 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
-        'CK406', 'CK428'),
+        'CK406', 'CK428', 'CK538'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -666,4 +668,4 @@ SET exclude_supported = check_id IN (
         'CK048', 'CK056', 'CK213', 'CK802',
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
-        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428');
+        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538');
