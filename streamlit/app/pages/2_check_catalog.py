@@ -37,6 +37,7 @@ CATEGORY_LABELS = {
     "CMIR":    "Inforecord vendite",
     "PRICE":   "Condizioni di vendita",
     "PO":      "Ordini di acquisto",
+    "CONTR":   "Contratti di acquisto",
 }
 
 # ---------------------------------------------------------------------------

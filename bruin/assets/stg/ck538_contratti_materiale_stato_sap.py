@@ -53,5 +53,5 @@ if __name__ == "__main__":
         check_id="CK538",
         sql=SQL,
         required=[("ref", "SAP_EXPORT_MARC"), ("raw", TABLE)],
-        category="PO",
+        category="CONTR",
     )
