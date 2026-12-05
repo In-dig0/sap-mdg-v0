@@ -297,7 +297,8 @@ def require_login():
         token = st.session_state.get("mdg_token", "")
         if not _verify_token(token):
             logger.warning(f"TOKEN_EXPIRED | user={st.session_state.get('mdg_user', {}).get('email', '?')}")
-            for key in ["mdg_user", "mdg_token", "mdg_role", "must_change_password"]:
+            for key in ["mdg_user", "mdg_token", "mdg_role", "must_change_password",
+                        "mdg_env", "_mdg_env_selector"]:   # anche l'ambiente SAP scelto
                 st.session_state.pop(key, None)
             st.warning("⚠️ Sessione scaduta. Effettua nuovamente il login.")
             st.rerun()
@@ -347,7 +348,8 @@ def logout():
     logger.info(f"LOGOUT | user={email} | ts={datetime.now(timezone.utc).isoformat()}")
 
     for key in ["mdg_user", "mdg_token", "mdg_role", "must_change_password",
-                "token_last_checked", "login_attempts", "login_locked_until"]:
+                "token_last_checked", "login_attempts", "login_locked_until",
+                "mdg_env", "_mdg_env_selector"]:   # ambiente SAP: da scegliere di nuovo al login
         st.session_state.pop(key, None)
     st.rerun()
 

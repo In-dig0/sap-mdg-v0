@@ -13,7 +13,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from mdg_auth import require_login, render_sidebar_menu
-from mdg_env_ui import env_db_name, check_states_path
+from mdg_env_ui import require_env, env_db_name, check_states_path
 
 st.set_page_config(
     page_title="Check Catalog",
@@ -23,6 +23,7 @@ st.set_page_config(
 
 require_login()
 render_sidebar_menu()
+require_env()   # ambiente SAP obbligatorio: senza, la pagina si ferma con un avviso
 
 STATES_PATH = check_states_path()   # stato dei controlli dell'ambiente scelto
 

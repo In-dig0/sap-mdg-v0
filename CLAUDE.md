@@ -149,7 +149,9 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   (connessione temporanea al DB dell'ambiente + `MDG_ENV`); senza ambiente vale `DEFAULT`.
   Un ambiente nasce sempre per copia di un altro (`pg_dump`: struttura / staging / tutto), perché la
   pipeline richiede che tutte le tabelle esistano. Streamlit: selettore dell'ambiente nella barra laterale
-  (`mdg_env_ui.py`), pagina "Ambienti SAP"; le chiamate a FastAPI portano l'intestazione `X-MDG-Env`
+  (`mdg_env_ui.py`; scelta obbligatoria dopo il login, ricordata fino al logout, DEFAULT non proposto;
+  le pagine sui dati si fermano finché non è scelto), pagina "Ambienti SAP"; FastAPI rifiuta `/pipeline/run`
+  senza ambiente; le chiamate a FastAPI portano l'intestazione `X-MDG-Env`
   (database e cartelle della richiesta). Con un ambiente i file di output hanno l'ambiente nel nome
   (`…_MDGOUT_DS4-200_…`) e lo stato dei controlli è in `bruin/config/check_states_<AMBIENTE>.json`.
   Ogni ambiente riceve dall'ERP le sue estrazioni (`in_source_pprod/<AMBIENTE>/`, idem per `in_source_sap`

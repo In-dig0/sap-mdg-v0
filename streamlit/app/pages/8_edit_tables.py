@@ -15,7 +15,7 @@ import streamlit as st
 from st_aggrid import AgGrid, GridOptionsBuilder, GridUpdateMode, DataReturnMode, JsCode
 
 from mdg_auth import require_role, render_sidebar_menu
-from mdg_env_ui import api, current_env   # chiamate con l'ambiente SAP scelto
+from mdg_env_ui import require_env, api, current_env   # chiamate con l'ambiente SAP scelto
 
 st.set_page_config(
     page_title="Edit Tables",
@@ -24,6 +24,7 @@ st.set_page_config(
 )
 require_role("it_role")
 render_sidebar_menu()
+require_env()   # ambiente SAP obbligatorio: senza, la pagina si ferma con un avviso
 
 # ---------------------------------------------------------------------------
 # Configurazione

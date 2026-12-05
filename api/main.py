@@ -487,6 +487,7 @@ def health():
 
 @app.post("/pipeline/run", response_model=RunResponse, tags=["Pipeline"])
 async def run_pipeline(background_tasks: BackgroundTasks,
+                       request: Request,
                        force: bool = False,
                        cleanup: bool = False,
                        full: bool = False,
@@ -500,7 +501,8 @@ async def run_pipeline(background_tasks: BackgroundTasks,
     - `full=true`    — estrazione "full": gli oggetti già presenti in SAP non sono esclusi
     - `original_codes=true` — BP con il codice del vecchio ERP (nessuna trascodifica nel codice SAP)
     - `env=DS4-200` — ambiente SAP (registrato e attivo in cfg.environments); se assente quello
-      dell'intestazione X-MDG-Env; DEFAULT = database e cartelle di sempre
+      dell'intestazione X-MDG-Env; DEFAULT = database e cartelle di sempre. Obbligatorio: senza
+      parametro né intestazione il run è rifiutato (prima partiva su DEFAULT senza avvisare)
     - Rifiuta se una pipeline è già in esecuzione
     """
     global state
@@ -512,6 +514,11 @@ async def run_pipeline(background_tasks: BackgroundTasks,
             detail=f"Pipeline già in esecuzione (run_id: {state.run_id}). Attendi il completamento."
         )
 
+    if not (env or "").strip() and not (request.headers.get(ENV_HEADER) or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Ambiente SAP non indicato: scegli l'ambiente (parametro env o intestazione X-MDG-Env)."
+        )
     env = resolve_run_env(env or REQUEST_ENV.get())
 
     # Controlla il semaforo dell'ambiente (a meno che force=true)

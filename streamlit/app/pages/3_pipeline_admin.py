@@ -13,7 +13,7 @@ import pandas as pd
 import requests
 import streamlit as st
 from mdg_auth import require_login, render_sidebar_menu, require_role
-from mdg_env_ui import (api, current_env, env_info, env_color, env_db_name,  # ambiente SAP scelto
+from mdg_env_ui import (require_env, api, current_env, env_info, env_color, env_db_name,  # ambiente SAP scelto
                         DEFAULT_ENV)
 
 def is_admin() -> bool:
@@ -27,6 +27,7 @@ st.set_page_config(
 )
 require_role("it_role")
 render_sidebar_menu()
+require_env()   # ambiente SAP obbligatorio: senza, la pagina si ferma con un avviso
 
 # ---------------------------------------------------------------------------
 # Configurazione

@@ -12,7 +12,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from mdg_auth import require_login, render_sidebar_menu
-from mdg_env_ui import env_db_name
+from mdg_env_ui import require_env, env_db_name
 
 st.set_page_config(
     page_title="View Data | MDG",
@@ -22,6 +22,7 @@ st.set_page_config(
 
 require_login()
 render_sidebar_menu()
+require_env()   # ambiente SAP obbligatorio: senza, la pagina si ferma con un avviso
 
 
 def get_db_params():
