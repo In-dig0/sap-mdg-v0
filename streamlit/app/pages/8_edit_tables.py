@@ -36,7 +36,7 @@ SYSTEM_TABLES = {"check_catalog", "pipeline_runs", "check_states"}
 # le righe STG di un codice sostituiscono tutte le righe dell'ERP con lo stesso codice
 EDITABLE_KEY_TABLES = {"S_SUPP_BANK#ZBP_AppoggioBanca_STG", "S_SUPPL_BANK#ZBP_AddAppoggioBanca_STG"}
 
-API_BASE = "http://mdg_fastapi:8000"
+API_BASE = "http://fastapi:8000"
 
 def enc(name: str) -> str:
     """URL-encode nomi tabella/schema che contengono caratteri speciali (es. #)."""

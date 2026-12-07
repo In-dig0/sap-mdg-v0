@@ -32,7 +32,7 @@ require_env()   # ambiente SAP obbligatorio: senza, la pagina si ferma con un av
 # ---------------------------------------------------------------------------
 # Configurazione
 # ---------------------------------------------------------------------------
-API_BASE  = "http://mdg_fastapi:8000"
+API_BASE  = "http://fastapi:8000"
 LOGS_DIR  = Path("/app/logs")
 
 STATUS_COLORS = {

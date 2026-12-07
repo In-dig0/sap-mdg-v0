@@ -42,7 +42,7 @@ services:
   mdg_auth:
     restart: "no"
     ports:
-      - "8001:8001"
+      - "${AUTH_PORT:-8001}:8001"
 
   bruin:
     restart: "no"

@@ -12,6 +12,12 @@
 #     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 #
 # Schemi PostgreSQL: raw · ref · stg · prd
+#
+# Istanze (multi-azienda): MDG_INSTANCE nel .env (default "mdg") è il prefisso di container,
+# volumi e rete. Con il default i nomi sono quelli di sempre (mdg_postgres, mdg_postgres_data, ...).
+# Ogni istanza ha la sua cartella del repository, il suo .env (MDG_INSTANCE, COMPOSE_PROJECT_NAME,
+# porte, credenziali) e quindi il suo progetto Compose. I servizi si chiamano tra loro con il nome
+# del servizio (postgres, fastapi, mdg_auth), uguale in ogni istanza.
 # =============================================================================
 
 services:
@@ -21,7 +27,7 @@ services:
   # ---------------------------------------------------------------------------
   postgres:
     image: ${POSTGRES_IMAGE}
-    container_name: mdg_postgres
+    container_name: ${MDG_INSTANCE:-mdg}_postgres
     restart: unless-stopped
     command: postgres -c max_connections=300 -c shared_buffers=256MB
     environment:
@@ -48,7 +54,7 @@ services:
     # Versione fissata: "latest" non viene riscaricata da "up -d", e locale e VPS
     # finivano con versioni diverse. Per aggiornare: cambiare il tag e "docker compose pull pgadmin".
     image: dpage/pgadmin4:9.18
-    container_name: mdg_pgadmin
+    container_name: ${MDG_INSTANCE:-mdg}_pgadmin
     restart: unless-stopped
     environment:
       PGADMIN_DEFAULT_EMAIL:              ${PGADMIN_DEFAULT_EMAIL}
@@ -70,7 +76,7 @@ services:
   # ---------------------------------------------------------------------------
   sftp:
     image: drakkan/sftpgo:latest
-    container_name: mdg_sftp
+    container_name: ${MDG_INSTANCE:-mdg}_sftp
     restart: unless-stopped
     user: "0:0"
     volumes:
@@ -105,7 +111,7 @@ services:
     build:
       context: ./bruin
       dockerfile: Dockerfile
-    container_name: mdg_bruin
+    container_name: ${MDG_INSTANCE:-mdg}_bruin
     restart: unless-stopped
     entrypoint: ["sleep", "infinity"]
     working_dir: /project/bruin
@@ -135,7 +141,7 @@ services:
     build:
       context: ./streamlit
       dockerfile: Dockerfile
-    container_name: mdg_streamlit
+    container_name: ${MDG_INSTANCE:-mdg}_streamlit
     restart: unless-stopped
     environment:
       POSTGRES_HOST: ${POSTGRES_HOST}
@@ -163,10 +169,12 @@ services:
     build:
       context: ./api
       dockerfile: Dockerfile
-    container_name: mdg_fastapi
+    container_name: ${MDG_INSTANCE:-mdg}_fastapi
     restart: unless-stopped
     environment:
-      BRUIN_CONTAINER:   mdg_bruin
+      BRUIN_CONTAINER:    ${MDG_INSTANCE:-mdg}_bruin      # docker exec: container dell'istanza
+      POSTGRES_CONTAINER: ${MDG_INSTANCE:-mdg}_postgres
+      PGADMIN_CONTAINER:  ${MDG_INSTANCE:-mdg}_pgadmin
       BRUIN_PIPELINE:    /project/bruin
       SEMAPHORE_PATH:    /data/inbound/DATASET_READY.txt
       SAP_PATH:          /data/in_source_sap
@@ -200,7 +208,7 @@ services:
     build:
       context: ./auth/api
       dockerfile: Dockerfile
-    container_name: mdg_auth
+    container_name: ${MDG_INSTANCE:-mdg}_auth
     restart: unless-stopped
     environment:
       POSTGRES_HOST:        postgres
@@ -224,26 +232,26 @@ services:
 # =============================================================================
 volumes:
   postgres_data:
-    name: mdg_postgres_data
+    name: ${MDG_INSTANCE:-mdg}_postgres_data
   pgadmin_data:
-    name: mdg_pgadmin_data
+    name: ${MDG_INSTANCE:-mdg}_pgadmin_data
   sftpgo_data:
-    name: mdg_sftpgo_data
+    name: ${MDG_INSTANCE:-mdg}_sftpgo_data
   datalake_pprod:
-    name: mdg_datalake_pprod
+    name: ${MDG_INSTANCE:-mdg}_datalake_pprod
   datalake_sap:
-    name: mdg_datalake_sap
+    name: ${MDG_INSTANCE:-mdg}_datalake_sap
   datalake_others:
-    name: mdg_datalake_others
+    name: ${MDG_INSTANCE:-mdg}_datalake_others
   datalake_out:
-    name: mdg_datalake_out
+    name: ${MDG_INSTANCE:-mdg}_datalake_out
   api_logs:
-    name: mdg_api_logs
+    name: ${MDG_INSTANCE:-mdg}_api_logs
 
 # =============================================================================
 # Rete interna
 # =============================================================================
 networks:
   mdg_network:
-    name: mdg_network
+    name: ${MDG_INSTANCE:-mdg}_network
     driver: bridge

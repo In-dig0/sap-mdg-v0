@@ -67,14 +67,22 @@ Volumi con nome fisso (`mdg_postgres_data`, `mdg_datalake_*`, `mdg_pgadmin_data`
 `mdg_sftpgo_data`, `mdg_api_logs`): sopravvivono a `docker compose down` e vengono
 riagganciati a ogni avvio. **Mai** usare `docker compose down -v` senza conferma esplicita.
 
+Istanze (predisposizione multi-azienda): container, volumi e rete hanno il prefisso `MDG_INSTANCE`
+del `.env` (default `mdg`, cioè i nomi di sempre: non cambiarlo su un'istanza esistente, i volumi
+non verrebbero più riagganciati). Una nuova istanza = cartella del repository separata con il suo
+`.env` (`MDG_INSTANCE`, `COMPOSE_PROJECT_NAME`, porte incluso `AUTH_PORT`, credenziali). Tra i
+servizi si usa il nome del servizio (`postgres`, `fastapi`, `mdg_auth`), mai quello del container;
+FastAPI riceve i nomi dei container per `docker exec` da `BRUIN_CONTAINER`, `POSTGRES_CONTAINER`,
+`PGADMIN_CONTAINER`.
+
 ## Ambienti
 
 **Sviluppo locale** — Windows + WSL2 (Ubuntu 24.04), cartella `/mnt/c/DEV/Python/Projects/sap-mdg-v0`.
 - `docker-compose.yml` + `docker-compose.override.yml` (letto automaticamente):
   espone le porte sull'host e imposta `restart: "no"`.
 - Porte (dal `.env` locale): Streamlit 8503, PgAdmin 8081, SFTPGo WebAdmin 8082,
-  SFTP 2222, FastAPI 8002, PostgreSQL 5432. Auth usa sempre la porta 8001
-  (fissa nei file compose, non letta dal `.env`).
+  SFTP 2222, FastAPI 8002, PostgreSQL 5432. Auth usa la porta 8001
+  (`AUTH_PORT` nel `.env`, default 8001).
 
 **Produzione** — VPS Oracle Cloud (OCI), **ARM64 / aarch64** (Ampere A1).
 - `docker-compose.yml` + `docker-compose.prod.yml` (l'override locale NON viene letto);

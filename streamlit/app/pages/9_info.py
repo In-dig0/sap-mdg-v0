@@ -505,7 +505,7 @@ def _get_version(package: str) -> str:
 def _get_docker_version() -> str:
     """Chiama FastAPI (che ha accesso al Docker socket) per leggere la versione Docker."""
     try:
-        fastapi_url = os.getenv("FASTAPI_URL", "http://mdg_fastapi:8000")
+        fastapi_url = os.getenv("FASTAPI_URL", "http://fastapi:8000")
         r = requests.get(f"{fastapi_url}/system/docker-version", timeout=3)
         if r.status_code == 200:
             return r.json().get("version", "n/a")
@@ -516,7 +516,7 @@ def _get_docker_version() -> str:
 def _get_component_version(endpoint: str) -> dict:
     """Chiama FastAPI (che ha accesso al Docker socket) per leggere la versione di un container."""
     try:
-        fastapi_url = os.getenv("FASTAPI_URL", "http://mdg_fastapi:8000")
+        fastapi_url = os.getenv("FASTAPI_URL", "http://fastapi:8000")
         r = requests.get(f"{fastapi_url}/system/{endpoint}", timeout=15)
         if r.status_code == 200:
             return r.json()

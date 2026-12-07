@@ -23,7 +23,7 @@ st.set_page_config(
 require_role("admin_role")
 render_sidebar_menu()
 
-PIPELINE_API_URL = os.getenv("PIPELINE_API_URL", "http://mdg_fastapi:8000")
+PIPELINE_API_URL = os.getenv("PIPELINE_API_URL", "http://fastapi:8000")
 
 
 def fetch_log(limit: int = 200, email: str = "", success_filter: str = "Tutti") -> pd.DataFrame:

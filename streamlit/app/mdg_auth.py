@@ -24,7 +24,7 @@ import streamlit as st
 from datetime import datetime, timezone
 
 AUTH_API_URL  = os.getenv("AUTH_API_URL",  "http://mdg_auth:8001")
-PIPELINE_API_URL = os.getenv("PIPELINE_API_URL", "http://mdg_fastapi:8000")
+PIPELINE_API_URL = os.getenv("PIPELINE_API_URL", "http://fastapi:8000")
 
 # ---------------------------------------------------------------------------
 # Costanti

@@ -20,7 +20,7 @@ import time
 import requests
 import streamlit as st
 
-API_BASE    = "http://mdg_fastapi:8000"
+API_BASE    = "http://fastapi:8000"
 ENV_HEADER  = "X-MDG-Env"
 DEFAULT_ENV = "DEFAULT"
 CONFIG_DIR  = "/app/config"

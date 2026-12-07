@@ -52,7 +52,7 @@ services:
   # Accesso: https://auth.mdg.tuodominio.com
   mdg_auth:
     ports:
-      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:${AUTH_PORT:-8001}:8001"
     # In produzione puoi aggiungere limiti di risorse:
     deploy:
       resources:
