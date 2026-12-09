@@ -8,9 +8,12 @@ description: >
   aggiunte da stg.S_OPERATION_STG e cicli alternativi nuovi), le altre da raw; se la tabella prd
   non c'è si usa raw. Righe ordinate per le colonne chiave (PLNNR, PLNAL, PLNFL, VORNR). Nessuna esclusione di record orfani (CK408 segnala le anomalie nel report
   qualita, ma non blocca la scrittura dell'output).
-  CK537: se attivo con il flag "Escludi dall'output" (default disattivato), le operazioni con
-  centro di lavoro WORK_CNTR + WERKS_WORK_CNTR non presente in ref.SAP_EXPORT_CRHD (ARBPL + WERKS)
-  non sono scritte in S_OPERATION.csv e finiscono in discarded/S_OPERATION_discarded.xlsx.
+  CK537: se attivo con il flag "Escludi dall'output" (default disattivato), il ciclo alternativo
+  (PLNNR + PLNAL) con almeno un'operazione con centro di lavoro WORK_CNTR + WERKS_WORK_CNTR non
+  presente in ref.SAP_EXPORT_CRHD (ARBPL + WERKS) è escluso per intero: tutte le sue righe di
+  S_OPERATION, S_SEQUENCE, S_MAPL e S_PLKO; la riga di S_GROUP del gruppo (PLNNR) è esclusa solo
+  se in S_PLKO non resta nessun altro ciclo alternativo del gruppo. Le righe escluse finiscono in
+  discarded/<tabella>_discarded.xlsx.
   La condizione è valutata sulle righe finali (anche quelle da S_OPERATION_STG, con PLNNR già
   ricavato da S_MAPL), con la stessa regola del controllo.
   Il CSV usa separatore ";" e non include colonne audit.
@@ -69,6 +72,8 @@ CK537_MISSING = f"""(COALESCE(TRIM("WORK_CNTR"), '') <> '' AND NOT EXISTS (
     SELECT 1 FROM ref."{CRHD}" c
     WHERE TRIM(c."ARBPL") = TRIM("WORK_CNTR") AND TRIM(c."WERKS") = TRIM("WERKS_WORK_CNTR")))"""
 EXCLUDE_CK537 = False   # impostato in main()
+PLNNR, PLNAL = "PLNNR(k/*)", "PLNAL(k/*)"
+GROUP_TABLE, HEADER_TABLE = "S_GROUP", "S_PLKO"
 
 
 def get_connection():
@@ -114,34 +119,81 @@ def order_by(cols) -> str:
     return ", ".join(f"TRIM({q(c)})" for c in keys)
 
 
-def fetch_table_csv(conn, table, source_name, cols):
-    fqt      = SCHEMA.get(table, "raw") + "." + q(table)
-    col_list = ", ".join(q(c) for c in cols)
-    exclude  = EXCLUDE_CK537 and table == MASTER_TABLE
+def sanitize(val):
+    if val is None: return ""
+    if isinstance(val, float) and math.isnan(val): return ""
+    if isinstance(val, str) and val.strip() == "NaN": return ""
+    return val
+
+
+def fetch_rows(conn, table, source_name, cols):
+    fqt = SCHEMA.get(table, "raw") + "." + q(table)
     with conn.cursor() as cur:
-        if exclude:
-            cur.execute(
-                f'SELECT {col_list} FROM {fqt} WHERE "_source" = %s AND {CK537_MISSING} ORDER BY {order_by(cols)}',
-                (source_name,)
-            )
-            add_discards(table, cols, cur.fetchall(), "CK537",
-                         lambda r: f"Centro di lavoro [{(r[cols.index('WORK_CNTR')] or '').strip()}] nella divisione "
-                                   f"[{(r[cols.index('WERKS_WORK_CNTR')] or '').strip()}] non presente in SAP "
-                                   f"({CRHD}: ARBPL + WERKS)")
-        cur.execute(
-            f'SELECT {col_list} FROM {fqt} WHERE "_source" = %s'
-            + (f" AND NOT {CK537_MISSING}" if exclude else "")
-            + f" ORDER BY {order_by(cols)}",
-            (source_name,)
-        )
-        rows = cur.fetchall()
+        cur.execute(f'SELECT {", ".join(q(c) for c in cols)} FROM {fqt} WHERE "_source" = %s '
+                    f'ORDER BY {order_by(cols)}', (source_name,))
+        return cur.fetchall()
 
-    def sanitize(val):
-        if val is None: return ""
-        if isinstance(val, float) and math.isnan(val): return ""
-        if isinstance(val, str) and val.strip() == "NaN": return ""
-        return val
 
+def get_ck537_exclusions(conn, source_name, header_rows, header_cols):
+    """
+    CK537: ({(PLNNR, PLNAL): motivo} dei cicli alternativi con un'operazione con centro di lavoro
+    non in SAP, {PLNNR} dei gruppi senza più cicli alternativi in S_PLKO). Vuoti se non attiva.
+    """
+    if not EXCLUDE_CK537:
+        return {}, set()
+    fqt = SCHEMA[MASTER_TABLE] + "." + q(MASTER_TABLE)
+    with conn.cursor() as cur:
+        cur.execute(f"""
+            SELECT TRIM({q(PLNNR)}), TRIM({q(PLNAL)}),
+                   string_agg(DISTINCT TRIM("WORK_CNTR") || '/' || COALESCE(TRIM("WERKS_WORK_CNTR"), ''), ', ')
+            FROM {fqt} WHERE "_source" = %s AND {CK537_MISSING} GROUP BY 1, 2
+        """, (source_name,))
+        bad = {(nr, al): f"Ciclo alternativo escluso: centro di lavoro [{wc}] non presente in SAP ({CRHD}: ARBPL + WERKS)"
+               for nr, al, wc in cur.fetchall()}
+    # gruppo da togliere da S_GROUP se tutti i suoi cicli alternativi in S_PLKO sono esclusi
+    alts = {nr: set() for nr, _ in bad}
+    if header_cols and PLNNR in header_cols and PLNAL in header_cols:
+        ni, ai = header_cols.index(PLNNR), header_cols.index(PLNAL)
+        for r in header_rows:
+            nr = (r[ni] or "").strip()
+            if nr in alts:
+                alts[nr].add((r[ai] or "").strip())
+    dead_groups = {nr for nr, als in alts.items() if all((nr, al) in bad for al in als)}
+    if bad:
+        log.warning("  *** [CK537] %d cicli alternativi ESCLUSI (operazioni, sequenze, assegnazioni materiale, "
+                    "testate); %d gruppi senza altri cicli esclusi anche da %s", len(bad), len(dead_groups), GROUP_TABLE)
+    return bad, dead_groups
+
+
+def drop_ck537(table, cols, rows, bad, dead_groups, source_name):
+    """Toglie le righe dei cicli alternativi esclusi da CK537 (e dei gruppi rimasti vuoti)."""
+    if not bad or PLNNR not in cols:
+        return rows
+    ni = cols.index(PLNNR)
+    nr = lambda r: (r[ni] or "").strip()
+    if table == GROUP_TABLE:
+        out = [r for r in rows if nr(r) in dead_groups]
+        reason = "Gruppo escluso: tutti i suoi cicli alternativi hanno un centro di lavoro non presente in SAP"
+    elif PLNAL in cols:
+        ai = cols.index(PLNAL)
+        key = lambda r: (nr(r), (r[ai] or "").strip())
+        out = [r for r in rows if key(r) in bad]
+        if table == MASTER_TABLE:
+            wi, pi = cols.index("WORK_CNTR"), cols.index("WERKS_WORK_CNTR")
+            reason = lambda r: bad[key(r)] + f" (questa operazione: [{(r[wi] or '').strip()}/{(r[pi] or '').strip()}])"
+        else:
+            reason = lambda r: bad[key(r)]
+    else:
+        return rows
+    if not out:
+        return rows
+    add_discards(table, cols, out, "CK537", reason)
+    log.warning("  *** [CK537] %s: %d righe escluse ('%s')", table, len(out), source_name)
+    drop = set(map(id, out))
+    return [r for r in rows if id(r) not in drop]
+
+
+def to_csv(cols, rows) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
     writer.writerow(cols)
@@ -150,6 +202,9 @@ def fetch_table_csv(conn, table, source_name, cols):
 
 
 def build_zip(conn, source_name, cols_map):
+    data = {t: fetch_rows(conn, t, source_name, c) for t, c in cols_map.items()}
+    bad, dead_groups = get_ck537_exclusions(conn, source_name, data.get(HEADER_TABLE, []),
+                                            cols_map.get(HEADER_TABLE))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for table in RAW_TABLES:
@@ -157,8 +212,9 @@ def build_zip(conn, source_name, cols_map):
             if not cols:
                 log.warning("  SKIP raw.%s — tabella non trovata o senza colonne", table)
                 continue
-            csv_bytes = fetch_table_csv(conn, table, source_name, cols)
-            n_rows = csv_bytes.count(b"\r\n") - 1
+            rows = drop_ck537(table, cols, data[table], bad, dead_groups, source_name)
+            csv_bytes = to_csv(cols, rows)
+            n_rows = len(rows)
             if n_rows <= 0:
                 log.info("  raw.%s: 0 righe per '%s' — skip", table, source_name)
                 continue
@@ -172,7 +228,7 @@ def build_zip(conn, source_name, cols_map):
 def main():
     global EXCLUDE_CK537
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    reset_discards([MASTER_TABLE])
+    reset_discards(RAW_TABLES)
     conn = get_connection()
 
     try:

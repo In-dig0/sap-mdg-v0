@@ -13,7 +13,9 @@ description: >
   lavoro dopo la trascodifica di ref.SAP_TRASCO_CDLAV (WERKS + WORK_CNTR_OLD → WORK_CNTR_NEW, se
   caricata e univoca), come nel file per SAP; le righe STG non sono trascodificate.
   Le operazioni senza centro di lavoro non sono controllate (esito Ok). Un esito per operazione.
-  Esclusione dallo ZIP dei cicli supportata (prd.export_cicli_lavoro_zip, default disattivata).
+  Esclusione dallo ZIP dei cicli supportata (prd.export_cicli_lavoro_zip, default disattivata):
+  escluso l'intero ciclo alternativo (PLNNR + PLNAL) in S_OPERATION, S_SEQUENCE, S_MAPL e S_PLKO,
+  e il gruppo in S_GROUP se non gli resta nessun altro ciclo alternativo.
   Saltato se SAP_EXPORT_CRHD non è caricata.
 @bruin """
 

@@ -644,7 +644,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029');
 --   CK424                    fornitori 05a                  (prd.export_suppliers_zip)
 --   CK531-CK535              info record cliente-materiale  (prd.export_custmat_zip)
 --   CK527 distinte base (prd.export_bom_zip), CK528 info record (prd.export_inforecord_zip) e
---   CK537 operazioni dei cicli (prd.export_cicli_lavoro_zip), CK016 tipo materiale
+--   CK537 cicli di lavoro (prd.export_cicli_lavoro_zip: escluso l'intero ciclo alternativo
+--   PLNNR + PLNAL in tutti i file e il gruppo se non ne restano altri), CK016 tipo materiale
 --   (prd.export_materiali_zip) e CK505 componenti delle distinte (prd.export_bom_zip, esclusa
 --   l'intera distinta): supportati, default disattivato.
 --   CK406 posizioni delle distinte senza testata e CK428 componenti ripetuti nella distinta
