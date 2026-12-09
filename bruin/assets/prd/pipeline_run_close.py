@@ -31,6 +31,7 @@ depends:
   - stg.ck223_po_item_quantita_prezzo
   - stg.ck224_po_consegna_passata
   - stg.ck225_po_quantita_schedulazioni
+  - stg.ck226_clasmat_chiave_duplicata
   - stg.ck415_po_orphans
   - stg.ck416_customer_vbund_akont
   - stg.ck417_supplier_vbund_akont
@@ -55,6 +56,8 @@ depends:
   - stg.ck536_po_kostl_trasco_cdc
   - stg.ck537_cicli_centro_lavoro_crhd
   - stg.ck538_contratti_materiale_stato_sap
+  - stg.ck539_clasmat_materiale_in_sap_marc
+  - stg.ck540_clasmat_cliente_in_sap
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento

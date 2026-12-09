@@ -203,6 +203,59 @@ def custmat_duplicates(cur) -> int:
     return len(out)
 
 
+# Classificazione materiali (flusso DM02A_MM-Clasmat): tabelle raw e colonne chiave (k) di ognuna
+CLASMAT_KEYS = {
+    "S_CLF_MAT_KSSK_HEAD": ["KLART(k/*)", "CLASSNUM(k/*)", "PRODUCT(k/*)"],
+    "S_CLF_MAT_AUSP_CHAR": ["KLART(k/*)", "CLASSNUM(k/*)", "PRODUCT(k/*)", "CHARACT(k/*)", "POSNR(k/*)"],
+    "S_CLF_MAT_AUSP_NUM":  ["KLART(k/*)", "CLASSNUM(k/*)", "PRODUCT(k/*)", "CHARACT(k/*)", "POSNR(k/*)"],
+}
+CLASMAT_MATERIAL = "PRODUCT(k/*)"
+CLASMAT_DUP_TABLE = "clasmat_dup"            # tabella temporanea di clasmat_duplicates()
+
+
+def clasmat_object_key(table: str, alias: str = "x") -> str:
+    """object_key di una riga di classificazione: colonne chiave senza spazi, separate da '|'."""
+    return " || '|' || ".join(f'TRIM({alias}."{c}")' for c in CLASMAT_KEYS[table])
+
+
+def clasmat_duplicates(cur) -> int:
+    """
+    Chiavi duplicate nei CSV della classificazione materiali: l'ingestione carica in raw solo la
+    prima riga di ogni chiave, le altre si leggono dallo ZIP (_source) in in_source_pprod.
+    Crea la tabella temporanea clasmat_dup (tbl, src, object_key, n). Valori senza spazi iniziali e
+    finali, come in raw. Restituisce il numero di chiavi duplicate.
+    """
+    cur.execute(f"CREATE TEMP TABLE IF NOT EXISTS {CLASMAT_DUP_TABLE} (tbl text, src text, object_key text, n int)")
+    cur.execute(f"TRUNCATE {CLASMAT_DUP_TABLE}")
+    out = []
+    for table, keys in CLASMAT_KEYS.items():
+        if not table_exists(cur, "raw", table):
+            continue
+        cur.execute(f'SELECT DISTINCT "_source" FROM raw."{table}" WHERE "_source" IS NOT NULL')
+        for (src,) in cur.fetchall():
+            path = os.path.join(INBOUND_PATH, src)
+            if not os.path.isfile(path):
+                print(f"[WARN] {path} non trovato: duplicati di {table} non verificabili")
+                continue
+            rows = _read_zip_csv(path, f"{table}.csv")
+            if not rows:
+                continue
+            header = [c.strip() for c in rows[0]]
+            if any(c not in header for c in keys):
+                print(f"[WARN] {src}/{table}: colonne chiave assenti — duplicati non verificati")
+                continue
+            idx = [header.index(c) for c in keys]
+            counts = defaultdict(int)
+            for row in rows[1:]:
+                if len(row) != len(header):      # righe malformate: scartate anche dall'ingestione
+                    continue
+                counts["|".join(row[i].strip() for i in idx)] += 1
+            out.extend((table, src, key, n) for key, n in counts.items() if n > 1)
+    if out:
+        execute_values(cur, f"INSERT INTO {CLASMAT_DUP_TABLE} VALUES %s", out)
+    return len(out)
+
+
 def custmat_in_sap_sql() -> str:
     """
     Info record cliente-materiale già presenti in SAP (ref.SAP_EXPORT_KNMT) sulla chiave del

@@ -10,7 +10,7 @@ description: >
     CK401-CK499  → CROSS_TABLE  (coerenza referenziale tra tabelle dello stesso ZIP)
     CK501-CK599  → CROSS_SOURCE (coerenza referenziale tra tabelle di ZIP/sorgenti diversi)
     CK801-CK899  → EXT_REF      (verifiche tramite servizi esterni)
-  Categorie (category): BP, MAT, BOM, ROUTING, PIR, CMIR, PRICE, PO
+  Categorie (category): BP, MAT, CLF, BOM, ROUTING, PIR, CMIR, PRICE, PO, CONTR
   (etichette in streamlit/app/pages/2_check_catalog.py).
 connection: mdg_postgres
 @bruin */
@@ -346,6 +346,10 @@ VALUES
      'PO','S_EKPO + S_EKET','MENGE / MENGE(*)',
      NULL,'Error','EXISTENCE',TRUE,NOW()),
 
+    ('CK226','Classificazione materiali: in ogni file la chiave (colonne marcate k) deve essere univoca',
+     'CLF','S_CLF_MAT_KSSK_HEAD / S_CLF_MAT_AUSP_CHAR / S_CLF_MAT_AUSP_NUM','colonne (k) del file',
+     'File DM02A in ingresso (righe non caricate)','Error','EXISTENCE',TRUE,NOW()),
+
     ('CK212','Distinte base: la quantità di ogni componente deve essere diversa da zero',
      'BOM','S_BOM_ITEM','MENGE(*)',
      NULL,'Error','EXISTENCE',TRUE,NOW()),
@@ -593,6 +597,14 @@ VALUES
      'CONTR','S_EKPO#CONTRATTI','MATNR + WERKS',
      'SAP_EXPORT_MARC (MATNR + WERKS, MMSTA)','Error','CROSS_SOURCE',TRUE,NOW()),
 
+    ('CK539','Classificazione materiali: il materiale deve essere già migrato in SAP',
+     'CLF','S_CLF_MAT_KSSK_HEAD / S_CLF_MAT_AUSP_CHAR / S_CLF_MAT_AUSP_NUM','PRODUCT(k/*)',
+     'SAP_EXPORT_MARC (MATNR)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK540','Classificazione materiali: il cliente della caratteristica TG_CODCLIENTE deve essere valorizzato e avere un BP in SAP',
+     'CLF','S_CLF_MAT_AUSP_CHAR','VALUE_CHAR (CHARACT = TG_CODCLIENTE)',
+     'SAP_EXPORT_BUT000 (BU_SORT2 -> PARTNER)','Error','SAP_REF',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -652,6 +664,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029');
 --   (esclusa la posizione duplicata, resta la prima) (prd.export_bom_zip): default attivato.
 --   CK538 posizioni dei contratti con materiale in stato 07/08 in SAP (prd.export_contratti_zip,
 --   righe di S_EKPO, S_EKKN e ZS_SCALES della posizione): default attivato.
+--   CK226 chiavi duplicate e CK539 materiali non in SAP della classificazione materiali
+--   (prd.export_clasmat_zip; CK539 esclude il materiale da tutti e tre i file): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -661,7 +675,7 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
-        'CK406', 'CK428', 'CK538'),
+        'CK406', 'CK428', 'CK538', 'CK226', 'CK539'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -669,4 +683,4 @@ SET exclude_supported = check_id IN (
         'CK048', 'CK056', 'CK213', 'CK802',
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
-        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538');
+        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539');

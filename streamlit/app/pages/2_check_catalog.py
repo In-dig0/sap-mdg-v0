@@ -32,6 +32,7 @@ STATES_PATH = check_states_path()   # stato dei controlli dell'ambiente scelto
 CATEGORY_LABELS = {
     "BP":      "Business Partner (Fornitori, Clienti, Dest. merci)",
     "MAT":     "Materiali",
+    "CLF":     "Classificazione materiali",
     "BOM":     "Distinte base",
     "ROUTING": "Cicli di lavorazione",
     "PIR":     "Inforecord acquisti",
