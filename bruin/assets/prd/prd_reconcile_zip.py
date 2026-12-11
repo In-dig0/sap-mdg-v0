@@ -139,21 +139,6 @@ def get_already_in_sap_exclusions() -> dict[str, int]:
     return excluded
 
 
-def get_added_rows() -> dict[str, int]:
-    """Righe aggiunte dagli export rispetto a raw (report/<ZIP>_righe_aggiunte.xlsx, foglio riepilogo)."""
-    added = {}
-    if not os.path.isdir(REPORT_DIR):
-        return added
-    for name in os.listdir(REPORT_DIR):
-        if not name.endswith("_righe_aggiunte.xlsx"):
-            continue
-        header, rows = read_xlsx(os.path.join(REPORT_DIR, name), "riepilogo")
-        for row in rows:
-            row = dict(zip(header, row))
-            added[row["TABELLA"]] = added.get(row["TABELLA"], 0) + int(row["RIGHE"])
-    return added
-
-
 def count_csv_rows(zip_path: str) -> dict[str, int]:
     """
     Conta le righe dati (esclusa l'intestazione) in ogni CSV dentro uno ZIP.
@@ -253,9 +238,6 @@ def main():
         for table, n in get_already_in_sap_exclusions().items():
             excluded_counts[table] = excluded_counts.get(table, 0) + n
             log.info("  Esclusi di proposito: %s — %d righe di oggetti già in SAP", table, n)
-        for table, n in get_added_rows().items():
-            excluded_counts[table] = excluded_counts.get(table, 0) - n
-            log.info("  Aggiunti nell'export: %s — %d righe in più rispetto a raw", table, n)
 
         # ── 2. Conteggio CSV nei ZIP ─────────────────────────────────────────
         zip_counts: dict[str, int] = {}   # {table: nr_righe_nel_zip}

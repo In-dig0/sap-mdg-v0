@@ -178,7 +178,5 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   controlli), per allineare QS4/PS4 a DS4-200; decidere il futuro dell'ambiente `DEFAULT`.
 - Flusso `DM02A_MM-Clasmat` (classificazione materiali, CSV `S_CLF_MAT_*`): controlli CK226
   (chiave duplicata nel file) e CK539 (materiale in `SAP_EXPORT_MARC`), export `prd.export_clasmat_zip`
-  (nell'output la riga `TG_CODCLIENTE` è replicata per i clienti di `SAP_TRASCO_TARG` con gli stessi
-  `TG_LAYOUT`/`TG_LOGO`, cliente trascodificato con `BU_SORT2` di BUT000, `POSNR` progressivo; righe
-  aggiunte in `report/<ZIP>_righe_aggiunte.xlsx`, lette dalla quadratura; CK540 segnala i clienti
+  (cliente di `TG_CODCLIENTE` trascodificato con `BU_SORT2` di BUT000; CK540 segnala i clienti
   vuoti o senza BP, le cui righe non sono esportate).

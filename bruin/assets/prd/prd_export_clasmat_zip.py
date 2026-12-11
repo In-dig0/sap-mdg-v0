@@ -12,15 +12,10 @@ description: >
     - CK539 (default attivata): materiali non presenti in SAP_EXPORT_MARC, esclusi da tutti e tre
       i file.
   Le righe escluse finiscono in discarded/<tabella>_discarded.xlsx con controllo e motivo.
-  Cliente della caratteristica TG_CODCLIENTE (S_CLF_MAT_AUSP_CHAR, solo nell'output):
-    - la riga è replicata per ogni cliente di ref.SAP_TRASCO_TARG con gli stessi TG_LAYOUT e
-      TG_LOGO del materiale (prima il cliente del file, poi gli altri in ordine di codice);
-    - il cliente è trascodificato nel BP SAP con SAP_EXPORT_BUT000 (BU_SORT2 = codice cliente);
-      con l'opzione "Codice BP originale" resta il codice del file;
-    - POSNR(k/*) progressivo (001, 002, ...) sulle righe scritte per il materiale;
-    - cliente vuoto o non trascodificato: riga non scritta (quella del file va negli scarti con
-      CK540, che la segnala anche negli esiti dei controlli).
-  Le righe aggiunte sono elencate in report/<ZIP>_righe_aggiunte.xlsx (letto dalla quadratura).
+  Cliente della caratteristica TG_CODCLIENTE (S_CLF_MAT_AUSP_CHAR, VALUE_CHAR): trascodificato nel
+  BP SAP con SAP_EXPORT_BUT000 (BU_SORT2 = codice cliente); con l'opzione "Codice BP originale"
+  resta il codice del file. Cliente vuoto o non trascodificato: riga non scritta, negli scarti con
+  CK540 (che la segnala anche negli esiti dei controlli).
   Il CSV usa separatore ";" e non include colonne audit.
   Un ZIP separato per ogni valore distinto di _source.
   Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
@@ -43,7 +38,7 @@ import psycopg2
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "stg"))
 from prd_output_lib import output_zip_path, original_codes
-from prd_discard_lib import REPORT_DIR, write_xlsx, add_discards, flush_discards, reset_discards
+from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
 from ck_query_lib import CLASMAT_KEYS, CLASMAT_MATERIAL
 
@@ -65,8 +60,6 @@ DUP_CHECK, DUP_REASON = "CK226", "Chiave duplicata nel file (colonne chiave (k))
 MAT_CHECK, MAT_REASON = "CK539", "Materiale non presente in SAP (SAP_EXPORT_MARC)"
 CHAR_TABLE   = "S_CLF_MAT_AUSP_CHAR"
 CUST_CHAR    = "TG_CODCLIENTE"             # caratteristica con il codice cliente
-TARG_TABLE   = "SAP_TRASCO_TARG"           # clienti per TG_LAYOUT / TG_LOGO
-TARG_CUST, TARG_LAYOUT, TARG_LOGO = "Cod Cli", "TG_LAYOUT", "TG_LOGO"
 CUST_CHECK, CUST_REASON = "CK540", "Cliente di TG_CODCLIENTE vuoto o senza BP SAP (BU_SORT2 in SAP_EXPORT_BUT000)"
 
 
@@ -151,21 +144,6 @@ def ref_exists(cur, table):
     return cur.fetchone()[0] is not None
 
 
-def get_targ_customers(cur) -> dict:
-    """(TG_LAYOUT, TG_LOGO) -> clienti di ref.SAP_TRASCO_TARG in ordine di codice."""
-    if not ref_exists(cur, TARG_TABLE):
-        log.warning("  ref.%s non caricata — TG_CODCLIENTE non replicato", TARG_TABLE)
-        return {}
-    cur.execute(f"""
-        SELECT DISTINCT TRIM({q(TARG_LAYOUT)}), TRIM({q(TARG_LOGO)}), TRIM({q(TARG_CUST)})
-        FROM ref.{q(TARG_TABLE)} WHERE COALESCE(TRIM({q(TARG_CUST)}), '') <> '' ORDER BY 1, 2, 3
-    """)
-    targ = {}
-    for layout, logo, cust in cur.fetchall():
-        targ.setdefault((layout, logo), []).append(cust)
-    return targ
-
-
 def get_bp_by_sort2(cur) -> dict:
     """Codice cliente (BU_SORT2) -> BP SAP; i codici con più BP sono ambigui e restano fuori."""
     if not ref_exists(cur, "SAP_EXPORT_BUT000"):
@@ -184,79 +162,43 @@ def get_bp_by_sort2(cur) -> dict:
     return bp_map
 
 
-def expand_customers(cols, rows, targ, bp_map, keep_legacy, source_name, added):
+def transcode_customers(cols, rows, bp_map, keep_legacy, source_name):
     """
-    S_CLF_MAT_AUSP_CHAR: replica la riga TG_CODCLIENTE per i clienti di SAP_TRASCO_TARG con gli
-    stessi TG_LAYOUT / TG_LOGO del materiale, con il BP SAP (BU_SORT2) e POSNR progressivo.
-    added riceve il dettaglio delle righe aggiunte rispetto al file.
+    S_CLF_MAT_AUSP_CHAR: nelle righe TG_CODCLIENTE sostituisce il cliente con il BP SAP (BU_SORT2).
+    keep_legacy (opzione "Codice BP originale"): resta il codice del file. Le righe con cliente
+    vuoto o senza BP non sono scritte e finiscono negli scarti (CK540).
     """
-    ci, mi = cols.index("CHARACT(k/*)"), cols.index(CLASMAT_MATERIAL)
-    vi, pi = cols.index("VALUE_CHAR"), cols.index("POSNR(k/*)")
-    val = lambda r, i: (r[i] or "").strip()
-    attrs = {}                                 # materiale -> {caratteristica: valore}
+    ci, vi = cols.index("CHARACT(k/*)"), cols.index("VALUE_CHAR")
+    out, dropped, n = [], [], 0
     for r in rows:
-        if val(r, ci) in (TARG_LAYOUT, TARG_LOGO):
-            attrs.setdefault(val(r, mi), {})[val(r, ci)] = val(r, vi)
-    out, dropped, n_mat = [], [], 0
-    for r in rows:
-        if val(r, ci) != CUST_CHAR:
+        if (r[ci] or "").strip() != CUST_CHAR:
             out.append(r)
             continue
-        n_mat += 1
-        material, cust0 = val(r, mi), val(r, vi)
-        a = attrs.get(material, {})
-        others = [c for c in targ.get((a.get(TARG_LAYOUT), a.get(TARG_LOGO)), []) if c != cust0]
-        width = max(len(val(r, pi)), 3)
-        posnr = 0
-        for cust in [cust0] + others:
-            code = cust if keep_legacy else bp_map.get(cust)
-            if not code:
-                if cust == cust0:
-                    dropped.append(r)
-                continue
-            posnr += 1
-            new = list(r)
-            new[vi], new[pi] = code, str(posnr).zfill(width)
-            out.append(tuple(new))
-            if cust != cust0:
-                added.append([CHAR_TABLE, material, cust0, cust, code, new[pi]])
+        cust = (r[vi] or "").strip()
+        code = cust if keep_legacy else bp_map.get(cust)
+        if not code:
+            dropped.append(r)
+            continue
+        new = list(r)
+        new[vi] = code
+        out.append(tuple(new))
+        n += 1
     if dropped:
         add_discards(CHAR_TABLE, cols, dropped, CUST_CHECK, CUST_REASON)
-        log.warning("  [TRASCODIFICA] %s: %d righe %s non scritte, cliente senza BP SAP ('%s')",
-                    CHAR_TABLE, len(dropped), CUST_CHAR, source_name)
-    log.info("  [%s] %d materiali, %d righe aggiunte per i clienti di %s ('%s')",
-             CUST_CHAR, n_mat, len(added), TARG_TABLE, source_name)
+    log.info("  [TRASCODIFICA] %s: %d righe %s scritte, %d escluse ('%s')",
+             CHAR_TABLE, n, CUST_CHAR, len(dropped), source_name)
     return out
 
 
-def added_path(source_name):
-    return os.path.join(REPORT_DIR, f"{os.path.splitext(source_name)[0]}_righe_aggiunte.xlsx")
-
-
-def write_added(source_name, added):
-    """report/<ZIP>_righe_aggiunte.xlsx: riepilogo (TABELLA, RIGHE) per la quadratura e dettaglio."""
-    path = added_path(source_name)
-    if not added:
-        if os.path.exists(path):
-            os.remove(path)
-        return
-    write_xlsx(path, [
-        ("riepilogo", ["TABELLA", "RIGHE"], [[CHAR_TABLE, len(added)]]),
-        ("dettaglio", ["TABELLA", "MATERIALE", "CLIENTE_FILE", "CLIENTE_TARG", "TG_CODCLIENTE", "POSNR"], added),
-    ])
-    log.info("  %d righe aggiunte: %s", len(added), path)
-
-
-def build_zip(cur, source_name, cols_map, dup_keys, bad_materials, targ=None, bp_map=None,
-              keep_legacy=False, added=None) -> bytes:
+def build_zip(cur, source_name, cols_map, dup_keys, bad_materials, bp_map, keep_legacy=False) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for table, cols in cols_map.items():
             cur.execute(f'SELECT {", ".join(q(c) for c in cols)} FROM raw.{q(table)} '
                         'WHERE "_source" = %s ORDER BY 1', (source_name,))
             rows = apply_exclusions(table, cols, cur.fetchall(), dup_keys, bad_materials, source_name)
-            if table == CHAR_TABLE and added is not None:
-                rows = expand_customers(cols, rows, targ or {}, bp_map or {}, keep_legacy, source_name, added)
+            if table == CHAR_TABLE:
+                rows = transcode_customers(cols, rows, bp_map, keep_legacy, source_name)
             if not rows:
                 log.info("  raw.%s: 0 righe per '%s' — skip", table, source_name)
                 continue
@@ -291,13 +233,10 @@ def main():
                 return
             dup_keys, bad_materials = get_exclusions(cur)
             keep_legacy = original_codes()
-            targ, bp_map = get_targ_customers(cur), ({} if keep_legacy else get_bp_by_sort2(cur))
+            bp_map = {} if keep_legacy else get_bp_by_sort2(cur)
             for source_name in sources:
                 log.info("=== Generazione ZIP: %s ===", source_name)
-                added = []
-                zip_bytes = build_zip(cur, source_name, cols_map, dup_keys, bad_materials,
-                                      targ, bp_map, keep_legacy, added)
-                write_added(source_name, added)
+                zip_bytes = build_zip(cur, source_name, cols_map, dup_keys, bad_materials, bp_map, keep_legacy)
                 output_path = output_zip_path(OUTPUT_DIR, source_name)
                 with open(output_path, "wb") as f:
                     f.write(zip_bytes)
