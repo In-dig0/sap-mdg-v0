@@ -11,7 +11,7 @@ description: >
   - Se la tabella esiste ed è popolata → skip (gestita da detect_new_records).
   - Se la tabella esiste ma è vuota (es. dopo TRUNCATE) → ricarica i dati.
   - Colonne audit: _status TEXT, _source TEXT, _loaded_at TIMESTAMPTZ.
-  Tabelle "specchio" del file (FILE_MIRROR_TABLES, es. S_OPERATION_STG dei cicli): ricaricate
+  Tabelle "specchio" del file (FILE_MIRROR_TABLES, es. S_OPERATION_STG dei cicli, Classificazione_IBP): ricaricate
   dal file a ogni run, senza indice UNIQUE (la chiave si completa nel merge); se il file non è
   più in in_source_others la tabella viene eliminata.
 depends:
@@ -33,10 +33,11 @@ from mdg_env import DB_CONFIG, IN_OTHERS  # noqa: E402
 SOURCE_DIR = IN_OTHERS
 SCHEMA     = "stg"
 BATCH_SIZE = 500
-# Tabelle ricaricate dal file a ogni run (il file è la fonte, non si modificano da Streamlit):
-# niente indice UNIQUE perché la chiave è incompleta nel file (S_OPERATION_STG: PLNNR vuoto,
+# Tabelle ricaricate dal file a ogni run (il file è la fonte, non si modificano da Streamlit).
+# Classificazione_IBP: materiali per prd.export_clasmat_ibp_zip, che toglie i doppioni.
+# Niente indice UNIQUE: in S_OPERATION_STG la chiave è incompleta nel file (PLNNR vuoto,
 # ricavato dal materiale nel merge prd.merge_cicli, che segnala anche le chiavi duplicate).
-FILE_MIRROR_TABLES = {"S_OPERATION_STG"}
+FILE_MIRROR_TABLES = {"S_OPERATION_STG", "Classificazione_IBP"}
 
 
 def get_connection():

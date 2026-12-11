@@ -179,4 +179,6 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
 - Flusso `DM02A_MM-Clasmat` (classificazione materiali, CSV `S_CLF_MAT_*`): controlli CK226
   (chiave duplicata nel file) e CK539 (materiale in `SAP_EXPORT_MARC`), export `prd.export_clasmat_zip`
   (cliente di `TG_CODCLIENTE` trascodificato con `BU_SORT2` di BUT000; CK540 segnala i clienti
-  vuoti o senza BP, le cui righe non sono esportate).
+  vuoti o senza BP, le cui righe non sono esportate). ZIP integrativo `DM02A_MM-Clasmat_IBP`
+  (`prd.export_clasmat_ibp_zip`): classe `ZINTEGRATION` e `SY_EXPORT_IBP` = 1 per i materiali di
+  `Classificazione_IBP.xlsx` (`in_source_others`, ricaricato a ogni run); fuori dalla quadratura.

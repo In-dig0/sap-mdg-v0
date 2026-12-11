@@ -16,6 +16,8 @@ description: >
   Scrive il report di quadratura in out_source_mdg/report/reconcile_report.xlsx e il riepilogo
   degli scarti del run in out_source_mdg/discarded/RIEPILOGO_SCARTI.xlsx (righe per file di
   scarto, controllo e motivo, compresi gli scarti dell'ingestione).
+  Lo ZIP integrativo DM02A_MM-Clasmat_IBP resta fuori dalla quadratura: viene da un file Excel,
+  non dalle tabelle raw.
   Rimuove i file delle versioni precedenti: scarti e riepiloghi nella cartella principale (ora
   in discarded/ e report/) e i CSV di discarded/ e report/ (ora in Excel).
 depends:
@@ -32,6 +34,7 @@ depends:
   - prd.export_ordini_acquisto_zip
   - prd.export_contratti_zip
   - prd.export_clasmat_zip
+  - prd.export_clasmat_ibp_zip
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
 @bruin """
@@ -50,6 +53,8 @@ from prd_export_clienti_zip import PRD_CSV_NAME as PRD_CSV_NAME_CLIENTI
 from prd_export_dest_merci_zip import PRD_CSV_NAME as PRD_CSV_NAME_DM
 from prd_export_suppliers_zip import CSV_NAME as CSV_NAME_FORNITORI
 from prd_export_contratti_zip import ZIP_PREFIX as CONTRATTI_ZIP, TABLE_SUFFIX as CONTRATTI_SUFFIX
+from prd_export_clasmat_ibp_zip import ZIP_STEM as CLASMAT_IBP_ZIP
+from prd_output_lib import zip_stem
 from prd_discard_lib import DISCARDED_DIR, REPORT_DIR, count_discarded, read_xlsx, write_xlsx
 
 # Tabelle prd con nome diverso dalla tabella raw corrispondente
@@ -245,7 +250,7 @@ def main():
 
         zip_files = sorted([
             f for f in os.listdir(OUTPUT_DIR)
-            if f.endswith(".zip") and f != "reconcile_report.csv"
+            if f.endswith(".zip") and zip_stem(f) != CLASMAT_IBP_ZIP   # non deriva da raw
         ])
 
         if not zip_files:
