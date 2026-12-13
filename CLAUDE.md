@@ -182,3 +182,7 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   vuoti o senza BP, le cui righe non sono esportate). ZIP integrativo `DM02A_MM-Clasmat_IBP`
   (`prd.export_clasmat_ibp_zip`): classe `ZINTEGRATION` e `SY_EXPORT_IBP` = 1 per i materiali di
   `Classificazione_IBP.xlsx` (`in_source_others`, ricaricato a ogni run); fuori dalla quadratura.
+- Listini di vendita (`ZPLT_BO.zip` con `ZPLT_BO.csv`, prezzo base `ZPLT` per IT10-10 Aftermarket e
+  IT10-20 OEM; tabelle in `ck_query_lib.PRICE_TABLES`): controlli CK541 (materiale in `SAP_EXPORT_MARA`),
+  CK542 (area vendite in `SAP_EXPORT_MVKE`), CK543 (unità di misura = `MEINS` di MARA, ST = PZ, L = LT), CK544 (importo maggiore di zero),
+  tutti con esclusione dall'output attiva di default; export `prd.export_listini_zip`.

@@ -58,6 +58,10 @@ depends:
   - stg.ck538_contratti_materiale_stato_sap
   - stg.ck539_clasmat_materiale_in_sap_marc
   - stg.ck540_clasmat_cliente_in_sap
+  - stg.ck541_listini_materiale_in_sap
+  - stg.ck542_listini_area_vendite_materiale
+  - stg.ck543_listini_unita_misura
+  - stg.ck544_listini_importo
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento

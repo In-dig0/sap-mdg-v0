@@ -605,6 +605,22 @@ VALUES
      'CLF','S_CLF_MAT_AUSP_CHAR','VALUE_CHAR (CHARACT = TG_CODCLIENTE)',
      'SAP_EXPORT_BUT000 (BU_SORT2 -> PARTNER)','Error','SAP_REF',TRUE,NOW()),
 
+    ('CK541','Listini di vendita: il materiale deve essere già migrato in SAP',
+     'PRICE','ZPLT_BO','Material',
+     'SAP_EXPORT_MARA (MATNR)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK542','Listini di vendita: l''area vendite del prezzo deve essere aperta per il materiale in SAP',
+     'PRICE','ZPLT_BO','SalesOrganization + DistributionChannel + Material',
+     'SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK543','Listini di vendita: l''unità di misura del prezzo deve essere l''unità base del materiale in SAP',
+     'PRICE','ZPLT_BO','ConditionQuantityUnit',
+     'SAP_EXPORT_MARA (MEINS; ST = PZ, L = LT)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK544','Listini di vendita: l''importo del prezzo deve essere maggiore di zero',
+     'PRICE','ZPLT_BO','ConditionRateValueText',
+     NULL,'Error','EXISTENCE',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -666,6 +682,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029');
 --   righe di S_EKPO, S_EKKN e ZS_SCALES della posizione): default attivato.
 --   CK226 chiavi duplicate e CK539 materiali non in SAP della classificazione materiali
 --   (prd.export_clasmat_zip; CK539 esclude il materiale da tutti e tre i file): default attivato.
+--   CK541 materiale non in SAP, CK542 area vendite non aperta, CK543 unità di misura e CK544
+--   importo non maggiore di zero dei listini di vendita (prd.export_listini_zip): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -675,7 +693,7 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
-        'CK406', 'CK428', 'CK538', 'CK226', 'CK539'),
+        'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -683,4 +701,5 @@ SET exclude_supported = check_id IN (
         'CK048', 'CK056', 'CK213', 'CK802',
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
-        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539');
+        'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539',
+        'CK541', 'CK542', 'CK543', 'CK544');

@@ -390,3 +390,44 @@ def run_query_check(check_id: str, sql, required: list, category: str = "PO"):
         print(f"[{'WARN' if n_err else 'OK'}] {check_id}: {len(results)} righe, {n_err} segnalazioni")
     finally:
         conn.close()
+
+
+# Listini di vendita (condizioni di prezzo, es. ZPLT_BO.zip con ZPLT_BO.csv): tabelle raw con le
+# colonne del modello SAP (senza colonne chiave marcate (k)). Controlli CK541-CK544 ed export
+# prd.export_listini_zip. object_key = SalesOrganization|DistributionChannel|Material (senza spazi).
+PRICE_TABLES = ["ZPLT_BO"]
+PRICE_MATERIAL, PRICE_VKORG, PRICE_VTWEG, PRICE_UNIT, PRICE_AMOUNT = (
+    "Material", "SalesOrganization", "DistributionChannel", "ConditionQuantityUnit", "ConditionRateValueText")
+PRICE_KEY_COLS = [PRICE_VKORG, PRICE_VTWEG, PRICE_MATERIAL]
+# Unità di misura: codice interno di SAP_EXPORT_MARA (MEINS) -> codice esterno in italiano usato
+# nei file di caricamento; le unità non elencate hanno lo stesso codice (es. M, KG)
+UNIT_EXTERNAL = {"ST": "PZ", "L": "LT"}
+
+
+def price_object_key(alias: str = "x") -> str:
+    return " || '|' || ".join(f'COALESCE(TRIM({alias}."{c}"), \'\')' for c in PRICE_KEY_COLS)
+
+
+def price_check_sql(cur, select_from: str) -> str | None:
+    """
+    Query di un controllo sui listini: select_from è la parte "SELECT ... FROM x ..." con alias x
+    sulle righe del listino (colonne matnr, vkorg, vtweg, unit, amount, già senza spazi) e il segnaposto
+    {table} per il nome della tabella; UNION ALL su tutte le PRICE_TABLES caricate.
+    None se nessun listino è caricato.
+    """
+    parts = []
+    for table in PRICE_TABLES:
+        if not table_exists(cur, "raw", table):
+            continue
+        parts.append(f"""
+SELECT * FROM (
+    WITH x AS (SELECT p."_source", {price_object_key("p")} AS object_key,
+                      COALESCE(TRIM(p."{PRICE_MATERIAL}"), '') AS matnr,
+                      COALESCE(TRIM(p."{PRICE_VKORG}"), '') AS vkorg,
+                      COALESCE(TRIM(p."{PRICE_VTWEG}"), '') AS vtweg,
+                      COALESCE(TRIM(p."{PRICE_UNIT}"), '') AS unit,
+                      COALESCE(TRIM(p."{PRICE_AMOUNT}"), '') AS amount
+               FROM raw.{q(table)} p)
+    {select_from.replace("{table}", table)}
+) s""")
+    return "\nUNION ALL".join(parts) if parts else None
