@@ -606,20 +606,24 @@ VALUES
      'SAP_EXPORT_BUT000 (BU_SORT2 -> PARTNER)','Error','SAP_REF',TRUE,NOW()),
 
     ('CK541','Listini di vendita: il materiale deve essere già migrato in SAP',
-     'PRICE','ZPLT_BO','Material',
+     'PRICE','ZPLT_BO / ZPLT_FA','Material',
      'SAP_EXPORT_MARA (MATNR)','Error','CROSS_SOURCE',TRUE,NOW()),
 
     ('CK542','Listini di vendita: l''area vendite del prezzo deve essere aperta per il materiale in SAP',
-     'PRICE','ZPLT_BO','SalesOrganization + DistributionChannel + Material',
+     'PRICE','ZPLT_BO / ZPLT_FA','SalesOrganization + DistributionChannel + Material',
      'SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG)','Error','CROSS_SOURCE',TRUE,NOW()),
 
     ('CK543','Listini di vendita: l''unità di misura del prezzo deve essere l''unità base del materiale in SAP',
-     'PRICE','ZPLT_BO','ConditionQuantityUnit',
+     'PRICE','ZPLT_BO / ZPLT_FA','ConditionQuantityUnit',
      'SAP_EXPORT_MARA (MEINS; ST = PZ, L = LT)','Error','CROSS_SOURCE',TRUE,NOW()),
 
     ('CK544','Listini di vendita: l''importo del prezzo deve essere maggiore di zero',
-     'PRICE','ZPLT_BO','ConditionRateValueText',
+     'PRICE','ZPLT_BO / ZPLT_FA','ConditionRateValueText',
      NULL,'Error','EXISTENCE',TRUE,NOW()),
+
+    ('CK545','Listini di vendita: lo stesso prezzo presente nei listini di Bologna e di Faenza deve avere lo stesso importo',
+     'PRICE','ZPLT_BO / ZPLT_FA','ConditionType + SalesOrganization + DistributionChannel + Material',
+     'altri listini (ConditionRateValueText)','Warning','CROSS_TABLE',TRUE,NOW()),
 
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',

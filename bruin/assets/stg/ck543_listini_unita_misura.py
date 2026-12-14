@@ -4,7 +4,7 @@ type: python
 depends:
   - stg.clean_check_results
 description: >
-  CK543 — CROSS_SOURCE: Listini di vendita (es. ZPLT_BO, tabelle in ck_query_lib.PRICE_TABLES):
+  CK543 — CROSS_SOURCE: Listini di vendita (ZPLT_BO, ZPLT_FA: tabelle in ck_query_lib.PRICE_TABLES):
   l'unità di misura del prezzo (ConditionQuantityUnit) deve essere valorizzata e uguale all'unità
   base del materiale in SAP (ref.SAP_EXPORT_MARA.MEINS). SAP esporta il codice interno, i file di
   caricamento usano quello esterno: ST = PZ, L = LT (ck_query_lib.UNIT_EXTERNAL), le altre unità

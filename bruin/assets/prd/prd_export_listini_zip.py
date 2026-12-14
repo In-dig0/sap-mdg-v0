@@ -2,8 +2,8 @@
 name: prd.export_listini_zip
 type: python
 description: >
-  Genera l'archivio ZIP di output per i listini di vendita (condizioni di prezzo, es. ZPLT_BO.zip
-  con ZPLT_BO.csv; tabelle raw in ck_query_lib.PRICE_TABLES): il CSV in ingresso, stesse colonne e
+  Genera l'archivio ZIP di output per i listini di vendita (condizioni di prezzo: ZPLT_BO.zip con
+  ZPLT_BO.csv e ZPLT_FA.zip con ZPLT_FA.csv; tabelle raw in ck_query_lib.PRICE_TABLES): il CSV in ingresso, stesse colonne e
   stesso ordine, senza le righe escluse dai controlli.
   Le righe segnalate da un controllo sui listini attivo e con l'esclusione dall'output attiva nel
   catalogo non sono esportate e finiscono in discarded/<tabella>_discarded.xlsx con controllo e
