@@ -629,6 +629,26 @@ VALUES
      'PRICE','ZSPT_BO / ZSPT_FA','ConditionRateValueUnit (importo, intestazione senza ETag)',
      NULL,'Warning','FORMAT',TRUE,NOW()),
 
+    ('CK549','Sconti ZSPG / ZSPP: il conto cliente o il destinatario merci deve essere valorizzato e avere un BP in SAP',
+     'PRICE','ZSPG_ZSPP_BO / ZSPG_ZSPP_FA','Customer / ShipToParty',
+     'SAP_EXPORT_BUT000 (BU_SORT2)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK550','Sconti ZSPP (cliente / materiale): il materiale deve avere in SAP l''area vendite della condizione',
+     'PRICE','ZSPG_ZSPP_BO / ZSPG_ZSPP_FA','Material + SalesOrganization + DistributionChannel',
+     'SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK551','Sconti ZSPG (cliente / gruppo prezzi materiale): il gruppo prezzi deve esistere in SAP',
+     'PRICE','ZSPG_ZSPP_BO / ZSPG_ZSPP_FA','MaterialPricingGroup',
+     'SAP_EXPORT_T178 (KONDM)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK552','Sconti ZSPG / ZSPP: lo sconto (e i suoi scaglioni) deve essere numerico e non positivo',
+     'PRICE','ZSPG_ZSPP_BO / ZSPG_ZSPP_FA','ConditionRateValueText / ConditionScaleRateValue',
+     NULL,'Warning','FORMAT',TRUE,NOW()),
+
+    ('CK553','Sconti ZSPG / ZSPP: la stessa condizione presente nei file di Bologna e di Faenza deve avere lo stesso valore',
+     'PRICE','ZSPG_ZSPP_BO / ZSPG_ZSPP_FA','ConditionType + area vendite + ShipToParty / Customer + MaterialPricingGroup / Material',
+     'altri file ZSPG / ZSPP','Warning','CROSS_TABLE',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -703,7 +723,8 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
-        'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544', 'CK548'),
+        'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544', 'CK548',
+        'CK549', 'CK550', 'CK551', 'CK552'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -712,4 +733,4 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539',
-        'CK541', 'CK542', 'CK543', 'CK544', 'CK548');
+        'CK541', 'CK542', 'CK543', 'CK544', 'CK548', 'CK549', 'CK550', 'CK551', 'CK552');

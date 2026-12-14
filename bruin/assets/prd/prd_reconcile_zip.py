@@ -37,6 +37,7 @@ depends:
   - prd.export_clasmat_ibp_zip
   - prd.export_listini_zip
   - prd.export_sconti_zip
+  - prd.export_sconti_zspg_zspp_zip
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
 @bruin """
@@ -57,6 +58,8 @@ from prd_export_suppliers_zip import CSV_NAME as CSV_NAME_FORNITORI
 from prd_export_contratti_zip import ZIP_PREFIX as CONTRATTI_ZIP, TABLE_SUFFIX as CONTRATTI_SUFFIX
 from prd_export_clasmat_ibp_zip import ZIP_STEM as CLASMAT_IBP_ZIP
 from prd_output_lib import zip_stem
+from prd_export_sconti_zspg_zspp_zip import output_name
+from ck_query_lib import COND_TABLES, COND_TYPES
 from prd_discard_lib import DISCARDED_DIR, REPORT_DIR, count_discarded, read_xlsx, write_xlsx
 
 # Tabelle prd con nome diverso dalla tabella raw corrispondente
@@ -64,6 +67,8 @@ PRD_TO_RAW = {**PRD_CSV_NAME_CLIENTI, **PRD_CSV_NAME_DM}
 
 # CSV negli ZIP (e nei riepiloghi dei BP già in SAP) con nome diverso dalla tabella raw
 CSV_TO_RAW = {csv: table for table, csv in CSV_NAME_FORNITORI.items()}
+# Sconti ZSPG / ZSPP: un CSV per tipo condizione (ZSPG_BO, ZSPP_BO) dalla stessa tabella (ZSPG_ZSPP_BO)
+CSV_TO_RAW.update({output_name(table, ctype): table for table in COND_TABLES for ctype in COND_TYPES})
 
 logging.basicConfig(
     level=logging.INFO,

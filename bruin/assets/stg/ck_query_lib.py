@@ -493,3 +493,77 @@ SELECT * FROM (
     {select_from.replace("{table}", table)}
 ) s""" for table in discount_tables(cur)]
     return "\nUNION ALL".join(parts) if parts else None
+
+
+# ---------------------------------------------------------------------------
+# Sconti cliente / gruppo prezzi materiale (ZSPG) e cliente / materiale (ZSPP): ZSPG_ZSPP_BO.zip e
+# ZSPG_ZSPP_FA.zip, con il CSV dello stesso nome. Tabelle condizioni: ZSPG 930 = conto cliente,
+# 903 = destinatario merci; ZSPP 915 = conto cliente, 907 = destinatario merci. Le condizioni ZSPP a
+# scaglioni hanno una riga di testata e righe di scaglione (ConditionIsScale = X) con lo stesso
+# ConditionRecord e la stessa chiave. Controlli CK549-CK553, export prd.export_sconti_zspg_zspp_zip.
+# ---------------------------------------------------------------------------
+COND_TABLES = ["ZSPG_ZSPP_BO", "ZSPG_ZSPP_FA"]
+COND_TYPES = ["ZSPG", "ZSPP"]          # un file di output per tipo condizione
+COND_KONDM, COND_MATERIAL, COND_IS_SCALE, COND_SCALE_VALUE, COND_RECORD = (
+    "MaterialPricingGroup", "Material", "ConditionIsScale", "ConditionScaleRateValue", "ConditionRecord")
+COND_KEY_COLS = [DISC_TYPE, DISC_VKORG, DISC_VTWEG, DISC_SHIPTO, DISC_CUSTOMER, COND_KONDM, COND_MATERIAL]
+
+
+def cond_object_key(alias: str = "x") -> str:
+    return " || '|' || ".join(f'COALESCE(TRIM({alias}."{c}"), \'\')' for c in COND_KEY_COLS)
+
+
+def cond_tables(cur) -> list:
+    return [t for t in COND_TABLES if table_exists(cur, "raw", t)]
+
+
+def cond_rows_sql(cur, table: str) -> str:
+    """
+    Una riga per condizione (righe di testata, non di scaglione), colonne normalizzate senza spazi:
+    _source, object_key, ctype, vkorg, vtweg, shipto, customer, kondm, matnr, amount (valore della
+    testata), scale_pos (valori positivi degli scaglioni, separati da virgola; NULL se nessuno).
+    """
+    t = f"raw.{q(table)}"
+    amount = discount_amount_col(cur, table)
+    return f"""
+SELECT p."_source", {cond_object_key("p")} AS object_key,
+       COALESCE(TRIM(p."{DISC_TYPE}"), '') AS ctype,
+       COALESCE(TRIM(p."{DISC_VKORG}"), '') AS vkorg,
+       COALESCE(TRIM(p."{DISC_VTWEG}"), '') AS vtweg,
+       COALESCE(TRIM(p."{DISC_SHIPTO}"), '') AS shipto,
+       COALESCE(TRIM(p."{DISC_CUSTOMER}"), '') AS customer,
+       COALESCE(TRIM(p."{COND_KONDM}"), '') AS kondm,
+       COALESCE(TRIM(p."{COND_MATERIAL}"), '') AS matnr,
+       COALESCE(TRIM(p."{amount}"), '') AS amount,
+       sc.scale_pos
+FROM {t} p
+LEFT JOIN (SELECT s."_source", s."{COND_RECORD}" AS rec,
+                  string_agg(TRIM(s."{COND_SCALE_VALUE}"), ', ') AS scale_pos
+           FROM {t} s
+           WHERE COALESCE(TRIM(s."{COND_IS_SCALE}"), '') = 'X'
+             AND CASE WHEN TRIM(s."{COND_SCALE_VALUE}") ~ '^-?[0-9]+(\\.[0-9]+)?$'
+                      THEN TRIM(s."{COND_SCALE_VALUE}")::numeric > 0 END
+           GROUP BY 1, 2) sc ON sc."_source" = p."_source" AND sc.rec = p."{COND_RECORD}"
+WHERE COALESCE(TRIM(p."{COND_IS_SCALE}"), '') <> 'X'"""
+
+
+def cond_check_sql(cur, select_from: str) -> str | None:
+    """
+    Query di un controllo su ZSPG / ZSPP, come price_check_sql: select_from con alias x sulle condizioni
+    (colonne di cond_rows_sql) e segnaposto {table}; UNION ALL su tutte le COND_TABLES caricate.
+    None se nessun file è caricato.
+    """
+    parts = [f"""
+SELECT * FROM (
+    WITH x AS ({cond_rows_sql(cur, table)})
+    {select_from.replace("{table}", table)}
+) s""" for table in cond_tables(cur)]
+    return "\nUNION ALL".join(parts) if parts else None
+
+
+def cond_who(alias: str = "x") -> str:
+    """Descrizione della condizione nei messaggi: tipo, cliente o destinatario, gruppo prezzi o materiale, area."""
+    return (f"{alias}.ctype || ' ' || CASE WHEN {alias}.customer <> '' THEN 'cliente [' || {alias}.customer "
+            f"ELSE 'destinatario merci [' || {alias}.shipto END || '], ' "
+            f"|| CASE WHEN {alias}.ctype = 'ZSPG' THEN 'gruppo prezzi [' || {alias}.kondm "
+            f"ELSE 'materiale [' || {alias}.matnr END || '], area vendite ' || {alias}.vkorg || '/' || {alias}.vtweg")

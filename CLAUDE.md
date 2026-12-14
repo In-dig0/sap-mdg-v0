@@ -195,3 +195,11 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   Controlli CK546 (cliente / destinatario con un solo BP in BUT000 per `BU_SORT2`; Error, riga sempre esclusa),
   CK547 (stesso sconto con valori diversi tra Bologna e Faenza; Warning, senza esclusione) e CK548 (sconto non
   negativo; Warning, esclusione dall'output attiva di default); export `prd.export_sconti_zip` con `Customer` e `ShipToParty` trascodificati nel BP SAP.
+- Sconti ZSPG (cliente / gruppo prezzi materiale) e ZSPP (cliente / materiale): `ZSPG_ZSPP_BO.zip` e
+  `ZSPG_ZSPP_FA.zip` con il CSV dello stesso nome (tabelle in `ck_query_lib.COND_TABLES`); le condizioni ZSPP
+  a scaglioni hanno righe di scaglione (`ConditionIsScale` = X) con lo stesso `ConditionRecord`, escluse
+  sempre insieme alla testata. Controlli CK549 (cliente / destinatario con un BP in BUT000), CK550 (ZSPP,
+  area vendite del materiale in MVKE), CK551 (ZSPG, gruppo prezzi in `SAP_EXPORT_T178`), CK552 (sconto o
+  scaglione positivo, Warning), con esclusione dall'output attiva di default; CK553 (valori diversi tra
+  Bologna e Faenza) solo Warning. Export `prd.export_sconti_zspg_zspp_zip`: un file per tipo condizione
+  (`ZSPG_BO`, `ZSPP_BO`, `ZSPG_FA`, `ZSPP_FA`), `Customer` e `ShipToParty` trascodificati nel BP SAP.

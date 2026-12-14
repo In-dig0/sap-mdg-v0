@@ -66,6 +66,11 @@ depends:
   - stg.ck546_sconti_cliente_in_sap
   - stg.ck547_sconti_valore_diverso
   - stg.ck548_sconti_segno
+  - stg.ck549_zspg_zspp_cliente_in_sap
+  - stg.ck550_zspp_area_vendite_materiale
+  - stg.ck551_zspg_gruppo_prezzi
+  - stg.ck552_zspg_zspp_sconto_positivo
+  - stg.ck553_zspg_zspp_valore_diverso
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento

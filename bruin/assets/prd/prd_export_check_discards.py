@@ -55,6 +55,10 @@ depends:
   - stg.ck543_listini_unita_misura
   - stg.ck544_listini_importo
   - stg.ck548_sconti_segno
+  - stg.ck549_zspg_zspp_cliente_in_sap
+  - stg.ck550_zspp_area_vendite_materiale
+  - stg.ck551_zspg_gruppo_prezzi
+  - stg.ck552_zspg_zspp_sconto_positivo
 @bruin """
 
 import os
