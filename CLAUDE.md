@@ -188,3 +188,10 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   in `SAP_EXPORT_MVKE`), CK543 (unità di misura = `MEINS` di MARA, ST = PZ, L = LT), CK544 (importo
   maggiore di zero), con esclusione dall'output attiva di default; CK545 (stesso prezzo con importi
   diversi tra Bologna e Faenza) solo Warning, senza esclusione; export `prd.export_listini_zip`.
+- Sconti cliente (`ZSPT_BO.zip` e `ZSPT_FA.zip`, condizione `ZSPT`; tabella 902 = conto cliente `Customer`,
+  901 = destinatario merci `ShipToParty`; tabelle in `ck_query_lib.DISCOUNT_TABLES`): l'intestazione dei file
+  non ha la colonna `ETag` (i dati sì), quindi i valori sono spostati di una colonna (lo sconto è sotto
+  `ConditionRateValueUnit`, `ck_query_lib.discount_amount_col`); il file per SAP la riproduce tale e quale.
+  Controlli CK546 (cliente / destinatario con un solo BP in BUT000 per `BU_SORT2`; Error, riga sempre esclusa),
+  CK547 (stesso sconto con valori diversi tra Bologna e Faenza; Warning, senza esclusione) e CK548 (sconto non
+  negativo; Warning, esclusione dall'output attiva di default); export `prd.export_sconti_zip` con `Customer` e `ShipToParty` trascodificati nel BP SAP.

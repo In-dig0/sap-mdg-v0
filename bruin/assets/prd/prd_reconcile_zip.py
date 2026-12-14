@@ -36,6 +36,7 @@ depends:
   - prd.export_clasmat_zip
   - prd.export_clasmat_ibp_zip
   - prd.export_listini_zip
+  - prd.export_sconti_zip
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
 @bruin """

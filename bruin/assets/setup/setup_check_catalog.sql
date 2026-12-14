@@ -482,14 +482,6 @@ VALUES
      'MAT','S_MARITC','MATNR(k/*) + PLANT(k/*)',
      'raw.S_MARC (PRODUCT(k/*) + WERKS(k/*))','Warning','CROSS_SOURCE',TRUE,NOW()),
 
-    ('CK507','Sconti di testata cliente (ZSPT, file BO): il cliente deve essere presente in anagrafica clienti o destinatari merci',
-     'PRICE','BO-ZSPT-ScontoTestataCliente','CUSTOMER',
-     'S_CUST_GEN#ZBP-DatiGenerali','Error','CROSS_SOURCE',TRUE,NOW()),
-
-    ('CK508','Sconti di testata cliente (ZSPT, file FA): il cliente deve essere presente in anagrafica clienti o destinatari merci',
-     'PRICE','FA-ZSPT-ScontoTestataCliente','CUSTOMER',
-     'S_CUST_GEN#ZBP-DatiGenerali','Error','CROSS_SOURCE',TRUE,NOW()),
-
     ('CK509','Prezzi piani di consegna (ZPPC, file BO): il cliente deve essere in anagrafica e il materiale deve avere i dati di vendita',
      'PRICE','BO-ZPPC-PrezziPianiConsegna','CUSTOMER-MATERIAL',
      'S_CUST_GEN#ZBP-DatiGenerali + S_MVKE','Error','CROSS_SOURCE',TRUE,NOW()),
@@ -625,6 +617,18 @@ VALUES
      'PRICE','ZPLT_BO / ZPLT_FA','ConditionType + SalesOrganization + DistributionChannel + Material',
      'altri listini (ConditionRateValueText)','Warning','CROSS_TABLE',TRUE,NOW()),
 
+    ('CK546','Sconti cliente: il conto cliente o il destinatario merci deve essere valorizzato e avere un BP in SAP',
+     'PRICE','ZSPT_BO / ZSPT_FA','Customer / ShipToParty',
+     'SAP_EXPORT_BUT000 (BU_SORT2)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK547','Sconti cliente: lo stesso sconto presente nei file di Bologna e di Faenza deve avere lo stesso valore',
+     'PRICE','ZSPT_BO / ZSPT_FA','ConditionType + SalesOrganization + DistributionChannel + ShipToParty + Customer',
+     'altri file di sconti','Warning','CROSS_TABLE',TRUE,NOW()),
+
+    ('CK548','Sconti cliente: il valore dello sconto deve essere numerico e negativo',
+     'PRICE','ZSPT_BO / ZSPT_FA','ConditionRateValueUnit (importo, intestazione senza ETag)',
+     NULL,'Warning','FORMAT',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -658,7 +662,9 @@ ON CONFLICT (check_id) DO UPDATE SET
 --   CK202, CK204: duplicati codice fiscale solo fornitori / solo clienti,
 --                 sostituiti da CK207 (identità fiscale fornitori + clienti).
 --   CK029: condizione di pagamento fornitori (ZTERM1 in T052), doppione di CK006.
-DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029');
+--   CK507, CK508: cliente degli sconti ZSPT nelle anagrafiche dell'ERP (vecchio formato dei file),
+--                 sostituiti da CK546 (cliente con BP in SAP_EXPORT_BUT000).
+DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK507', 'CK508');
 
 -- Check con esclusione dall'output implementata e valore di default del flag (riscritti a
 -- ogni run, poi setup.apply_check_states applica le scelte dell'utente). Per i nuovi check
@@ -697,7 +703,7 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
-        'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544'),
+        'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544', 'CK548'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -706,4 +712,4 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539',
-        'CK541', 'CK542', 'CK543', 'CK544');
+        'CK541', 'CK542', 'CK543', 'CK544', 'CK548');

@@ -434,3 +434,62 @@ SELECT * FROM (
     {select_from.replace("{table}", table)}
 ) s""")
     return "\nUNION ALL".join(parts) if parts else None
+
+
+# ---------------------------------------------------------------------------
+# Sconti cliente (condizione ZSPT): ZSPT_BO.zip e ZSPT_FA.zip, articoli di Bologna e di Faenza, con il
+# CSV dello stesso nome. Tabella condizioni 902 = conto cliente (Customer), 901 = destinatario merci
+# (ShipToParty). Controlli CK546-CK548, export prd.export_sconti_zip.
+# ---------------------------------------------------------------------------
+DISCOUNT_TABLES = ["ZSPT_BO", "ZSPT_FA"]
+DISC_VKORG, DISC_VTWEG, DISC_SHIPTO, DISC_CUSTOMER, DISC_TYPE = (
+    "SalesOrganization", "DistributionChannel", "ShipToParty", "Customer", "ConditionType")
+DISCOUNT_KEY_COLS = [DISC_VKORG, DISC_VTWEG, DISC_SHIPTO, DISC_CUSTOMER]
+# Partner trascodificati nel BP SAP (BU_SORT2 di SAP_EXPORT_BUT000) e descrizione nei messaggi
+DISCOUNT_PARTNERS = {DISC_SHIPTO: "destinatario merci", DISC_CUSTOMER: "conto cliente"}
+
+
+def discount_amount_col(cur, table: str) -> str:
+    """
+    Colonna dell'importo dello sconto. Nei file dell'ERP l'intestazione non ha la colonna ETag (i dati
+    sì, tra ConditionIsScale e ConditionValidityStartDate): da lì in poi ogni valore è sotto la colonna
+    successiva e l'importo finisce sotto ConditionRateValueUnit. Con ETag nell'intestazione l'importo
+    è in ConditionRateValueText.
+    """
+    cur.execute("""SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'raw' AND table_name = %s AND column_name = 'ETag'""", (table,))
+    return "ConditionRateValueText" if cur.fetchone() else "ConditionRateValueUnit"
+
+
+def discount_object_key(alias: str = "x") -> str:
+    return " || '|' || ".join(f'COALESCE(TRIM({alias}."{c}"), \'\')' for c in DISCOUNT_KEY_COLS)
+
+
+def discount_tables(cur) -> list:
+    return [t for t in DISCOUNT_TABLES if table_exists(cur, "raw", t)]
+
+
+def discount_rows_sql(cur, table: str, alias: str = "p") -> str:
+    """SELECT delle righe di uno sconto, colonne normalizzate senza spazi (senza FROM finale: alias p)."""
+    return (f'SELECT {alias}."_source", {discount_object_key(alias)} AS object_key, '
+            f'COALESCE(TRIM({alias}."{DISC_VKORG}"), \'\') AS vkorg, '
+            f'COALESCE(TRIM({alias}."{DISC_VTWEG}"), \'\') AS vtweg, '
+            f'COALESCE(TRIM({alias}."{DISC_SHIPTO}"), \'\') AS shipto, '
+            f'COALESCE(TRIM({alias}."{DISC_CUSTOMER}"), \'\') AS customer, '
+            f'COALESCE(TRIM({alias}."{discount_amount_col(cur, table)}"), \'\') AS amount, '
+            f'COALESCE(TRIM({alias}."{DISC_TYPE}"), \'\') AS ctype '
+            f'FROM raw.{q(table)} {alias}')
+
+
+def discount_check_sql(cur, select_from: str) -> str | None:
+    """
+    Query di un controllo sugli sconti ZSPT, come price_check_sql: select_from con alias x sulle righe
+    (colonne object_key, vkorg, vtweg, shipto, customer, amount, ctype) e segnaposto {table};
+    UNION ALL su tutte le DISCOUNT_TABLES caricate. None se nessun file è caricato.
+    """
+    parts = [f"""
+SELECT * FROM (
+    WITH x AS ({discount_rows_sql(cur, table)})
+    {select_from.replace("{table}", table)}
+) s""" for table in discount_tables(cur)]
+    return "\nUNION ALL".join(parts) if parts else None

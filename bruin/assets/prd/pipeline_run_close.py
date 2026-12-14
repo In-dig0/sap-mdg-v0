@@ -63,6 +63,9 @@ depends:
   - stg.ck543_listini_unita_misura
   - stg.ck544_listini_importo
   - stg.ck545_listini_prezzo_diverso
+  - stg.ck546_sconti_cliente_in_sap
+  - stg.ck547_sconti_valore_diverso
+  - stg.ck548_sconti_segno
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento
