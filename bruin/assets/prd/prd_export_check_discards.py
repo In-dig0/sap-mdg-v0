@@ -59,6 +59,11 @@ depends:
   - stg.ck550_zspp_area_vendite_materiale
   - stg.ck551_zspg_gruppo_prezzi
   - stg.ck552_zspg_zspp_sconto_positivo
+  - stg.ck554_zppc_cliente_in_sap
+  - stg.ck555_zppc_materiale_in_sap
+  - stg.ck556_zppc_area_vendite_materiale
+  - stg.ck557_zppc_prezzo
+  - stg.ck558_zppc_scaglione_zero
 @bruin """
 
 import os

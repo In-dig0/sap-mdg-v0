@@ -2,22 +2,20 @@
 name: prd.export_sconti_zip
 type: python
 description: >
-  Genera l'archivio ZIP di output per gli sconti cliente (condizione ZSPT: ZSPT_BO.zip con ZSPT_BO.csv e
-  ZSPT_FA.zip con ZSPT_FA.csv; tabelle raw in ck_query_lib.DISCOUNT_TABLES): il CSV in ingresso, stesse
-  colonne, stessa intestazione e stesso ordine, con il conto cliente (Customer) e il destinatario merci
+  Genera il file Excel per SAP degli sconti cliente (condizione ZSPT: ZSPT_BO.zip con ZSPT_BO.csv e
+  ZSPT_FA.zip con ZSPT_FA.csv; tabelle raw in ck_query_lib.DISCOUNT_TABLES): le righe del CSV in ingresso,
+  nello stesso ordine, nel modello di importazione SAP Modello_ZSPT.xlsx (in_source_template), con i
+  valori sotto le colonne giuste (intestazione senza ETag riallineata), con il conto cliente (Customer) e il destinatario merci
   (ShipToParty) trascodificati nel BP SAP con SAP_EXPORT_BUT000 (BU_SORT2 = codice cliente); con
   l'opzione "Codice BP originale" restano i codici del file.
   Righe non esportate, in discarded/<tabella>_discarded.xlsx con controllo e motivo (CK546, sempre):
   conto cliente e destinatario merci entrambi vuoti, oppure un codice valorizzato senza un unico BP SAP.
   CK548 (sconto vuoto, non numerico o non negativo): righe escluse solo con il controllo attivo e il
   flag "Escludi dall'output" attivo nel catalogo (default: attivato).
-  CK547 (stesso sconto con valori diversi tra i file) è solo una segnalazione. Le colonne senza nome dell'intestazione (separatore finale) restano senza nome.
-  Il CSV usa separatore ";" e non include colonne audit.
-  Un ZIP separato per ogni valore distinto di _source; se non resta nessuna riga lo ZIP non è generato.
-  Le stesse righe anche nel modello di importazione SAP Modello_ZSPT.xlsx (in_source_template), in
-  out_source_mdg/excel/<tabella>_MDGOUT_<YYYYMMDD_HHMI>.xlsx, con i valori sotto le colonne giuste
-  (intestazione senza ETag riallineata); senza modello l'Excel non è generato.
-  Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
+  CK547 (stesso sconto con valori diversi tra i file) è solo una segnalazione.
+  Un file per tabella; senza righe o senza modello l'Excel non è generato. Non è generato lo ZIP
+  (rimossi quelli dei run precedenti).
+  Output: /project/datalake/out_source_mdg/excel/<tabella>_MDGOUT_<YYYYMMDD_HHMI>.xlsx
 depends:
   - ingestion.ingest_xlsx_to_ref
   - stg.ck546_sconti_cliente_in_sap
@@ -26,10 +24,6 @@ depends:
 @bruin """
 
 import os
-import io
-import csv
-import re
-import zipfile
 import logging
 import math
 import sys
@@ -37,7 +31,7 @@ import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "stg"))
-from prd_output_lib import output_zip_path, original_codes
+from prd_output_lib import remove_previous_zips, original_codes
 from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
 from ck_query_lib import DISCOUNT_TABLES, DISCOUNT_KEY_COLS, DISCOUNT_PARTNERS
@@ -59,7 +53,6 @@ ORDER_COL  = "ConditionRecord"
 CUST_CHECK = "CK546"
 # Controlli con esclusione dall'output facoltativa (flag del catalogo)
 CHECKS     = ["CK548"]
-UNNAMED    = re.compile(r"^Unnamed: \d+$")   # colonna senza nome nell'intestazione (pandas)
 
 
 def q(name):
@@ -135,7 +128,7 @@ def transcode(row, idx, bp_map, keep_legacy):
     return tuple(new), None
 
 
-def build_zip(cur, table, source_name, cols, bp_map, keep_legacy, excluded=None) -> tuple[bytes, int]:
+def build_output(cur, table, source_name, cols, bp_map, keep_legacy, excluded=None) -> tuple[str | None, int]:
     # ordine del file in ingresso: numero progressivo del record di condizione ($$00000001, ...)
     order = ", ".join(q(c) for c in [ORDER_COL] + DISCOUNT_KEY_COLS if c in cols) or "1"
     cur.execute(f'SELECT {", ".join(q(c) for c in cols)} FROM raw.{q(table)} WHERE "_source" = %s ORDER BY {order}',
@@ -163,21 +156,14 @@ def build_zip(cur, table, source_name, cols, bp_map, keep_legacy, excluded=None)
     for check_id, discarded in by_check.items():
         add_discards(table, cols, discarded, check_id, lambda row: reasons[id(row)])
 
-    out = io.StringIO()
-    writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
-    writer.writerow(["" if UNNAMED.match(c) else c for c in cols])
     data = [tuple(sanitize(v) for v in row) for row in kept]
-    writer.writerows(data)
-    # stesse righe nel modello di importazione SAP (out_source_mdg/excel), se in in_source_template;
+    # righe esportate nel modello di importazione SAP (out_source_mdg/excel), se in in_source_template;
     # l'intestazione senza ETag è riallineata (prd_sap_template_lib.align_missing_etag)
-    write_condition_xlsx(condition_type(cols, data, "ZSPT"), table, cols, data)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{table}.csv", out.getvalue().encode("utf-8"))
+    xlsx_path = write_condition_xlsx(condition_type(cols, data, "ZSPT"), table, cols, data)
     log.info("  + raw.%s: %d righe esportate (%s), %d escluse da %s, %d escluse dai controlli %s", table,
              len(kept), "codici del file" if keep_legacy else "clienti trascodificati nel BP SAP", len(dropped),
              CUST_CHECK, sum(len(v) for v in by_check.values()), ", ".join(CHECKS))
-    return buf.getvalue(), len(kept)
+    return xlsx_path, len(kept)
 
 
 def main():
@@ -197,15 +183,14 @@ def main():
                 cols = get_columns(cur, table)
                 cur.execute(f'SELECT DISTINCT "_source" FROM raw.{q(table)} WHERE "_source" IS NOT NULL ORDER BY 1')
                 for (source_name,) in cur.fetchall():
-                    log.info("=== Generazione ZIP: %s ===", source_name)
-                    zip_bytes, n_rows = build_zip(cur, table, source_name, cols, bp_map, keep_legacy, excluded)
-                    output_path = output_zip_path(OUTPUT_DIR, source_name)
+                    log.info("=== Generazione Excel: %s ===", source_name)
+                    xlsx_path, n_rows = build_output(cur, table, source_name, cols, bp_map, keep_legacy, excluded)
+                    # per i listini solo l'Excel per SAP: tolti gli ZIP dei run precedenti
+                    remove_previous_zips(OUTPUT_DIR, source_name)
                     if n_rows == 0:
-                        log.warning("  ✗  %s: nessuna riga da esportare — ZIP non generato", source_name)
-                        continue
-                    with open(output_path, "wb") as f:
-                        f.write(zip_bytes)
-                    log.info("  ✓  %s  (%.1f KB)", output_path, len(zip_bytes) / 1024)
+                        log.warning("  ✗  %s: nessuna riga da esportare — Excel non generato", source_name)
+                    elif xlsx_path:
+                        log.info("  ✓  %s", xlsx_path)
             flush_discards()
     finally:
         conn.close()

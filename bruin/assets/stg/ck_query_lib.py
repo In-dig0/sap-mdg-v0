@@ -393,13 +393,14 @@ def run_query_check(check_id: str, sql, required: list, category: str = "PO"):
 
 
 # Listini di vendita (condizioni di prezzo: ZPLT_BO.zip con ZPLT_BO.csv, articoli di Bologna, e
-# ZPLT_FA.zip con ZPLT_FA.csv, articoli di Faenza): tabelle raw con le
+# ZPLT_FA.zip con ZPLT_FA.csv, articoli di Faenza, in euro; ZPLT_BO_USD.zip e ZPLT_FA_USD.zip, stessi
+# listini in dollari, con il CSV dello stesso nome): tabelle raw con le
 # colonne del modello SAP (senza colonne chiave marcate (k)). Controlli CK541-CK545 ed export
 # prd.export_listini_zip. object_key = SalesOrganization|DistributionChannel|Material (senza spazi).
-PRICE_TABLES = ["ZPLT_BO", "ZPLT_FA"]
-PRICE_MATERIAL, PRICE_VKORG, PRICE_VTWEG, PRICE_UNIT, PRICE_AMOUNT, PRICE_TYPE = (
+PRICE_TABLES = ["ZPLT_BO", "ZPLT_FA", "ZPLT_BO_USD", "ZPLT_FA_USD"]
+PRICE_MATERIAL, PRICE_VKORG, PRICE_VTWEG, PRICE_UNIT, PRICE_AMOUNT, PRICE_TYPE, PRICE_CURRENCY = (
     "Material", "SalesOrganization", "DistributionChannel", "ConditionQuantityUnit", "ConditionRateValueText",
-    "ConditionType")
+    "ConditionType", "TransactionCurrency")
 PRICE_KEY_COLS = [PRICE_VKORG, PRICE_VTWEG, PRICE_MATERIAL]
 # Unità di misura: codice interno di SAP_EXPORT_MARA (MEINS) -> codice esterno in italiano usato
 # nei file di caricamento; le unità non elencate hanno lo stesso codice (es. M, KG)
@@ -413,7 +414,7 @@ def price_object_key(alias: str = "x") -> str:
 def price_check_sql(cur, select_from: str) -> str | None:
     """
     Query di un controllo sui listini: select_from è la parte "SELECT ... FROM x ..." con alias x
-    sulle righe del listino (colonne matnr, vkorg, vtweg, unit, amount, ctype, già senza spazi) e il segnaposto
+    sulle righe del listino (colonne matnr, vkorg, vtweg, unit, amount, ctype, curr, già senza spazi) e il segnaposto
     {table} per il nome della tabella; UNION ALL su tutte le PRICE_TABLES caricate.
     None se nessun listino è caricato.
     """
@@ -429,7 +430,8 @@ SELECT * FROM (
                       COALESCE(TRIM(p."{PRICE_VTWEG}"), '') AS vtweg,
                       COALESCE(TRIM(p."{PRICE_UNIT}"), '') AS unit,
                       COALESCE(TRIM(p."{PRICE_AMOUNT}"), '') AS amount,
-                      COALESCE(TRIM(p."{PRICE_TYPE}"), '') AS ctype
+                      COALESCE(TRIM(p."{PRICE_TYPE}"), '') AS ctype,
+                      COALESCE(TRIM(p."{PRICE_CURRENCY}"), '') AS curr
                FROM raw.{q(table)} p)
     {select_from.replace("{table}", table)}
 ) s""")
@@ -567,3 +569,117 @@ def cond_who(alias: str = "x") -> str:
             f"ELSE 'destinatario merci [' || {alias}.shipto END || '], ' "
             f"|| CASE WHEN {alias}.ctype = 'ZSPG' THEN 'gruppo prezzi [' || {alias}.kondm "
             f"ELSE 'materiale [' || {alias}.matnr END || '], area vendite ' || {alias}.vkorg || '/' || {alias}.vtweg")
+
+
+# ---------------------------------------------------------------------------
+# Prezzi cliente / materiale (condizione ZPPC): ZPPC_BO.zip e ZPPC_FA.zip, articoli di Bologna e di
+# Faenza, con il CSV dello stesso nome. Tabella condizioni 905 = conto cliente (Customer),
+# 904 = destinatario merci (ShipToParty). Come ZSPT l'intestazione non ha la colonna ETag (i dati sì):
+# da ConditionIsScale in poi i valori sono sotto la colonna successiva (data_col). Le condizioni a
+# scaglioni hanno righe di scaglione (ConditionIsScale = X) con lo stesso ConditionRecord.
+# Controlli CK554-CK557, export prd.export_prezzi_cliente_zip.
+# ---------------------------------------------------------------------------
+PPC_TABLES = ["ZPPC_BO", "ZPPC_FA"]
+PPC_KEY_COLS = [DISC_TYPE, DISC_VKORG, DISC_VTWEG, DISC_SHIPTO, DISC_CUSTOMER, COND_MATERIAL]
+
+
+def data_col(cur, table: str, name: str) -> str:
+    """
+    Colonna della tabella raw che contiene i dati del campo name del modello SAP. Se l'intestazione del
+    file non ha ETag (presente nei dati dopo ConditionIsScale), i campi successivi a ConditionIsScale
+    sono sotto la colonna seguente (l'ultimo sotto una colonna senza nome, "Unnamed: N").
+    """
+    cur.execute("""SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'raw' AND table_name = %s ORDER BY ordinal_position""", (table,))
+    cols = [r[0] for r in cur.fetchall()]
+    if "ETag" in cols or COND_IS_SCALE not in cols or name not in cols:
+        return name
+    i = cols.index(name)
+    return cols[i + 1] if i > cols.index(COND_IS_SCALE) else name
+
+
+def ppc_object_key(alias: str = "x") -> str:
+    return " || '|' || ".join(f'COALESCE(TRIM({alias}."{c}"), \'\')' for c in PPC_KEY_COLS)
+
+
+def ppc_tables(cur) -> list:
+    return [t for t in PPC_TABLES if table_exists(cur, "raw", t)]
+
+
+def ppc_rows_sql(cur, table: str) -> str:
+    """
+    Una riga per condizione ZPPC (righe di testata, non di scaglione), colonne normalizzate senza spazi:
+    _source, object_key, ctype, vkorg, vtweg, shipto, customer, matnr, amount (prezzo della testata),
+    scale_bad (prezzi degli scaglioni non numerici o negativi, separati da virgola; NULL se nessuno; quelli a
+    zero li segnala CK558), scales (scaglioni "quantità = prezzo" in ordine di quantità; NULL se nessuno).
+    """
+    t = f"raw.{q(table)}"
+    amount = data_col(cur, table, "ConditionRateValueText")
+    scale = data_col(cur, table, COND_SCALE_VALUE)
+    qty = data_col(cur, table, "ConditionScaleQuantity")
+    num = "'^-?[0-9]+(\\.[0-9]+)?$'"
+    return f"""
+SELECT p."_source", {ppc_object_key("p")} AS object_key,
+       COALESCE(TRIM(p."{DISC_TYPE}"), '') AS ctype,
+       COALESCE(TRIM(p."{DISC_VKORG}"), '') AS vkorg,
+       COALESCE(TRIM(p."{DISC_VTWEG}"), '') AS vtweg,
+       COALESCE(TRIM(p."{DISC_SHIPTO}"), '') AS shipto,
+       COALESCE(TRIM(p."{DISC_CUSTOMER}"), '') AS customer,
+       COALESCE(TRIM(p."{COND_MATERIAL}"), '') AS matnr,
+       COALESCE(TRIM(p."{amount}"), '') AS amount,
+       sc.scale_bad, sc.scales
+FROM {t} p
+LEFT JOIN (SELECT s."_source", s."{COND_RECORD}" AS rec,
+                  string_agg('[' || COALESCE(TRIM(s."{scale}"), '') || ']', ', ')
+                      FILTER (WHERE CASE WHEN COALESCE(TRIM(s."{scale}"), '') ~ {num}
+                                         THEN TRIM(s."{scale}")::numeric < 0 ELSE TRUE END) AS scale_bad,
+                  string_agg(COALESCE(TRIM(s."{qty}"), '') || ' = ' || COALESCE(TRIM(s."{scale}"), ''), '; '
+                             ORDER BY CASE WHEN TRIM(s."{qty}") ~ {num} THEN TRIM(s."{qty}")::numeric END,
+                                      s."{qty}") AS scales
+           FROM {t} s
+           WHERE COALESCE(TRIM(s."{COND_IS_SCALE}"), '') = 'X'
+           GROUP BY 1, 2) sc ON sc."_source" = p."_source" AND sc.rec = p."{COND_RECORD}"
+WHERE COALESCE(TRIM(p."{COND_IS_SCALE}"), '') <> 'X'"""
+
+
+def ppc_scale_rows_sql(cur, table: str) -> str:
+    """
+    Una riga per scaglione ZPPC (ConditionIsScale = X), colonne come ppc_rows_sql più qty e price dello
+    scaglione; object_key = chiave della condizione | quantità dello scaglione (ppc_scale_key).
+    """
+    t = f"raw.{q(table)}"
+    scale = data_col(cur, table, COND_SCALE_VALUE)
+    qty = data_col(cur, table, "ConditionScaleQuantity")
+    return f"""
+SELECT s."_source", {ppc_object_key("s")} || '|' || COALESCE(TRIM(s."{qty}"), '') AS object_key,
+       COALESCE(TRIM(s."{DISC_TYPE}"), '') AS ctype,
+       COALESCE(TRIM(s."{DISC_VKORG}"), '') AS vkorg,
+       COALESCE(TRIM(s."{DISC_VTWEG}"), '') AS vtweg,
+       COALESCE(TRIM(s."{DISC_SHIPTO}"), '') AS shipto,
+       COALESCE(TRIM(s."{DISC_CUSTOMER}"), '') AS customer,
+       COALESCE(TRIM(s."{COND_MATERIAL}"), '') AS matnr,
+       COALESCE(TRIM(s."{qty}"), '') AS qty,
+       COALESCE(TRIM(s."{scale}"), '') AS price
+FROM {t} s
+WHERE COALESCE(TRIM(s."{COND_IS_SCALE}"), '') = 'X'"""
+
+
+def ppc_check_sql(cur, select_from: str, scales: bool = False) -> str | None:
+    """
+    Query di un controllo su ZPPC, come cond_check_sql: x = condizioni (ppc_rows_sql) o, con scales,
+    scaglioni (ppc_scale_rows_sql). None se nessun file.
+    """
+    rows_sql = ppc_scale_rows_sql if scales else ppc_rows_sql
+    parts = [f"""
+SELECT * FROM (
+    WITH x AS ({rows_sql(cur, table)})
+    {select_from.replace("{table}", table)}
+) s""" for table in ppc_tables(cur)]
+    return "\nUNION ALL".join(parts) if parts else None
+
+
+def ppc_who(alias: str = "x") -> str:
+    """Descrizione della condizione ZPPC nei messaggi: cliente o destinatario, materiale, area vendite."""
+    return (f"CASE WHEN {alias}.customer <> '' THEN 'Cliente [' || {alias}.customer "
+            f"ELSE 'Destinatario merci [' || {alias}.shipto END || '], materiale [' || {alias}.matnr "
+            f"|| '], area vendite ' || {alias}.vkorg || '/' || {alias}.vtweg")

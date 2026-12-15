@@ -28,8 +28,8 @@ Cartelle del datalake (volumi Docker, montate in Bruin sotto `/project/datalake/
 | `in_source_pprod`  | ZIP/CSV estratti dall'ERP attuale (quello sostituito da S/4HANA); include il semaforo `DATASET_READY.txt` | `ingest_zip_to_raw` → `raw` (i CSV di `DM14_CONTRATTI` in tabelle `<nome>#CONTRATTI`, per non mescolarli con gli ordini DM27) |
 | `in_source_sap`    | Tabelle di controllo SAP in XLSX                                  | `ingest_xlsx_to_ref` → `ref`      |
 | `in_source_others` | Altri file XLSX di supporto                                       | `ingest_others_to_stg` → `stg`    |
-| `in_source_template` | Modelli di importazione SAP in XLSX (`Modello_ZPLT.xlsx`, `Modello_ZSPT.xlsx`, `Modello_ZSPG.xlsx`, `Modello_ZSPP.xlsx`), comuni a tutti gli ambienti (un modello in `<AMBIENTE>/` ha la precedenza; `mdg_env.template_file`) | compilati da `prd_sap_template_lib.py` |
-| `out_source_mdg`   | Output di MDG: ZIP per il caricamento in SAP (`<file in ingresso>_MDGOUT_YYYYMMDD_HHMI.zip` con data e ora di avvio del run, solo l'ultimo per flusso, `prd_output_lib.py`; con le opzioni del run "Estrazione full" e "Codice BP originale" il nome ha `_MDGOUT_FULL_`, `_MDGOUT_ORIG_` o `_MDGOUT_FULL_ORIG_` e il file non è da caricare in SAP); sottocartelle `excel/` (file Excel per SAP `GruppoProdotti_MDGOUT_YYYYMMDD_HHMI.xlsx`, condizioni di vendita nel modello SAP `ZPLT_BO_MDGOUT_…`, `ZSPT_…`, `ZSPG_…`, `ZSPP_…` se il modello è in `in_source_template`, `Clienti_fattura_email_…`, `Clienti_SpeseIncasso_…`, `Clienti_SpeseImballo_…`, `Fornitori_ContoLavoro_…`), `discarded/` (scarti in Excel per tabella con controllo e motivo, per controllo, dell'ingestione e `RIEPILOGO_SCARTI.xlsx`; `prd_discard_lib.py`), `report/` (oggetti già in SAP: BP, info record cliente-materiale, materiali in `SAP_EXPORT_MARC`; quadratura; in Excel), `test/` (estrazione ristretta), `backup/` (output degli ultimi 10 run, `BKP_<cartella>_YYYYMMDD_HHMI.zip` con data e ora del run che li ha prodotti, `setup.backup_output`) | scritta da `prd_export_*`, `prd_reconcile_zip` |
+| `in_source_template` | Modelli di importazione SAP in XLSX (`Modello_ZPLT.xlsx`, `Modello_ZSPT.xlsx`, `Modello_ZSPG.xlsx`, `Modello_ZSPP.xlsx`, `Modello_ZPPC.xlsx`), comuni a tutti gli ambienti (un modello in `<AMBIENTE>/` ha la precedenza; `mdg_env.template_file`) | compilati da `prd_sap_template_lib.py` |
+| `out_source_mdg`   | Output di MDG: ZIP per il caricamento in SAP (`<file in ingresso>_MDGOUT_YYYYMMDD_HHMI.zip` con data e ora di avvio del run, solo l'ultimo per flusso, `prd_output_lib.py`; con le opzioni del run "Estrazione full" e "Codice BP originale" il nome ha `_MDGOUT_FULL_`, `_MDGOUT_ORIG_` o `_MDGOUT_FULL_ORIG_` e il file non è da caricare in SAP); sottocartelle `excel/` (file Excel per SAP `GruppoProdotti_MDGOUT_YYYYMMDD_HHMI.xlsx`, listini e sconti nel modello SAP `ZPLT_BO_MDGOUT_…`, `ZPLT_BO_USD_…`, `ZSPT_…`, `ZSPG_…`, `ZSPP_…`, `ZPPC_…` se il modello è in `in_source_template`: per queste condizioni solo l'Excel, nessuno ZIP, e la quadratura conta le righe dell'Excel, `Clienti_fattura_email_…`, `Clienti_SpeseIncasso_…`, `Clienti_SpeseImballo_…`, `Fornitori_ContoLavoro_…`), `discarded/` (scarti in Excel per tabella con controllo e motivo, per controllo, dell'ingestione e `RIEPILOGO_SCARTI.xlsx`; `prd_discard_lib.py`), `report/` (oggetti già in SAP: BP, info record cliente-materiale, materiali in `SAP_EXPORT_MARC`; quadratura; in Excel), `test/` (estrazione ristretta), `backup/` (output degli ultimi 10 run, `BKP_<cartella>_YYYYMMDD_HHMI.zip` con data e ora del run che li ha prodotti, `setup.backup_output`) | scritta da `prd_export_*`, `prd_reconcile_zip` |
 
 In Bruin le cartelle `in_source_*` sono montate in sola lettura.
 
@@ -183,12 +183,12 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   vuoti o senza BP, le cui righe non sono esportate). ZIP integrativo `DM02A_MM-Clasmat_IBP`
   (`prd.export_clasmat_ibp_zip`): classe `ZINTEGRATION` e `SY_EXPORT_IBP` = 1 per i materiali di
   `Classificazione_IBP.xlsx` (`in_source_others`, ricaricato a ogni run); fuori dalla quadratura.
-- Listini di vendita (`ZPLT_BO.zip` e `ZPLT_FA.zip`, articoli di Bologna e di Faenza, con il CSV dello
-  stesso nome; prezzo base `ZPLT` per IT10-10 Aftermarket e IT10-20 OEM; tabelle in
+- Listini di vendita (`ZPLT_BO.zip` e `ZPLT_FA.zip`, articoli di Bologna e di Faenza, in euro; `ZPLT_BO_USD.zip` e
+  `ZPLT_FA_USD.zip`, in dollari; ognuno con il CSV dello stesso nome; prezzo base `ZPLT` per IT10-10 Aftermarket e IT10-20 OEM; tabelle in
   `ck_query_lib.PRICE_TABLES`): controlli CK541 (materiale in `SAP_EXPORT_MARA`), CK542 (area vendite
   in `SAP_EXPORT_MVKE`), CK543 (unità di misura = `MEINS` di MARA, ST = PZ, L = LT), CK544 (importo
   maggiore di zero), con esclusione dall'output attiva di default; CK545 (stesso prezzo con importi
-  diversi tra Bologna e Faenza) solo Warning, senza esclusione; export `prd.export_listini_zip`.
+  diversi tra Bologna e Faenza, nella stessa divisa) solo Warning, senza esclusione; export `prd.export_listini_zip`.
 - Sconti cliente (`ZSPT_BO.zip` e `ZSPT_FA.zip`, condizione `ZSPT`; tabella 902 = conto cliente `Customer`,
   901 = destinatario merci `ShipToParty`; tabelle in `ck_query_lib.DISCOUNT_TABLES`): l'intestazione dei file
   non ha la colonna `ETag` (i dati sì), quindi i valori sono spostati di una colonna (lo sconto è sotto
@@ -204,3 +204,11 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   scaglione positivo, Warning), con esclusione dall'output attiva di default; CK553 (valori diversi tra
   Bologna e Faenza) solo Warning. Export `prd.export_sconti_zspg_zspp_zip`: un file per tipo condizione
   (`ZSPG_BO`, `ZSPP_BO`, `ZSPG_FA`, `ZSPP_FA`), `Customer` e `ShipToParty` trascodificati nel BP SAP.
+- Prezzi cliente / materiale ZPPC (`ZPPC_BO.zip` e `ZPPC_FA.zip` con il CSV dello stesso nome; tabella 905 =
+  `Customer`, 904 = `ShipToParty`; tabelle in `ck_query_lib.PPC_TABLES`): come ZSPT l'intestazione non ha `ETag`
+  (`ck_query_lib.data_col` trova la colonna con i dati), con righe di scaglione come ZSPP. Controlli CK554 (cliente /
+  destinatario con un BP in BUT000), CK555 (materiale in `SAP_EXPORT_MARA`), CK556 (area vendite in MVKE, solo per i
+  materiali in MARA), CK557 (prezzo maggiore di zero, scaglioni non negativi), tutti Error con esclusione dall'output
+  attiva di default; CK558 (scaglione con prezzo zero; Warning, esclusione attiva di default che toglie solo la riga
+  dello scaglione); CK559 (stessa condizione con prezzo o scaglioni diversi tra Bologna e Faenza; Warning, senza
+  esclusione); export `prd.export_prezzi_cliente_zip` con `Customer` e `ShipToParty` trascodificati nel BP SAP.

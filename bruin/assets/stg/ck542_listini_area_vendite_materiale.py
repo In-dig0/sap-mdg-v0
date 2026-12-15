@@ -4,7 +4,8 @@ type: python
 depends:
   - stg.clean_check_results
 description: >
-  CK542 — CROSS_SOURCE: Listini di vendita (ZPLT_BO, ZPLT_FA: tabelle in ck_query_lib.PRICE_TABLES):
+  CK542 — CROSS_SOURCE: Listini di vendita (ZPLT_BO, ZPLT_FA in euro e ZPLT_BO_USD,
+  ZPLT_FA_USD in dollari: tabelle in ck_query_lib.PRICE_TABLES):
   l'area vendite del prezzo (SalesOrganization + DistributionChannel) deve essere aperta per il
   materiale in SAP, cioè presente in ref.SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG).
   Controllate solo le righe con materiale presente in SAP_EXPORT_MARA (gli altri sono segnalati

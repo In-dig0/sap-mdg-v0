@@ -4,7 +4,8 @@ type: python
 depends:
   - stg.clean_check_results
 description: >
-  CK544 — EXISTENCE: Listini di vendita (ZPLT_BO, ZPLT_FA: tabelle in ck_query_lib.PRICE_TABLES):
+  CK544 — EXISTENCE: Listini di vendita (ZPLT_BO, ZPLT_FA in euro e ZPLT_BO_USD,
+  ZPLT_FA_USD in dollari: tabelle in ck_query_lib.PRICE_TABLES):
   l'importo del prezzo (ConditionRateValueText) deve essere un numero (punto come separatore
   decimale, es. 533.00) strettamente maggiore di zero. Segnalati importi vuoti, non numerici,
   zero o negativi.

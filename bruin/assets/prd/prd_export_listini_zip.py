@@ -2,9 +2,11 @@
 name: prd.export_listini_zip
 type: python
 description: >
-  Genera l'archivio ZIP di output per i listini di vendita (condizioni di prezzo: ZPLT_BO.zip con
-  ZPLT_BO.csv e ZPLT_FA.zip con ZPLT_FA.csv; tabelle raw in ck_query_lib.PRICE_TABLES): il CSV in ingresso, stesse colonne e
-  stesso ordine, senza le righe escluse dai controlli.
+  Genera il file Excel per SAP dei listini di vendita (condizioni di prezzo: ZPLT_BO.zip con
+  ZPLT_BO.csv e ZPLT_FA.zip con ZPLT_FA.csv in euro, ZPLT_BO_USD.zip e ZPLT_FA_USD.zip in dollari; tabelle
+  raw in ck_query_lib.PRICE_TABLES): le righe del CSV in ingresso, nello stesso ordine, senza quelle
+  escluse dai controlli, scritte nel modello di importazione SAP Modello_ZPLT.xlsx (in_source_template;
+  prd_sap_template_lib). Per i listini non è generato lo ZIP (rimossi quelli dei run precedenti).
   Le righe segnalate da un controllo sui listini attivo e con l'esclusione dall'output attiva nel
   catalogo non sono esportate e finiscono in discarded/<tabella>_discarded.xlsx con controllo e
   motivo (default: esclusione attivata):
@@ -12,12 +14,9 @@ description: >
     - CK542: area vendite del prezzo non aperta per il materiale in SAP (SAP_EXPORT_MVKE);
     - CK543: unità di misura del prezzo vuota o diversa dall'unità base del materiale in SAP;
     - CK544: importo del prezzo vuoto, non numerico, zero o negativo.
-  Il CSV usa separatore ";" e non include colonne audit.
-  Un ZIP separato per ogni valore distinto di _source; se non resta nessuna riga lo ZIP non è generato.
-  Le stesse righe anche nel modello di importazione SAP Modello_ZPLT.xlsx (in_source_template), in
-  out_source_mdg/excel/<tabella>_MDGOUT_<YYYYMMDD_HHMI>.xlsx (prd_sap_template_lib); senza modello
-  l'Excel non è generato.
-  Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
+  Un file per tabella; senza righe o senza modello l'Excel non è generato.
+  Output: /project/datalake/out_source_mdg/excel/<tabella>_MDGOUT_<YYYYMMDD_HHMI>.xlsx
+  (es. ZPLT_BO_USD_MDGOUT_QS4-200_20261215_1600.xlsx)
 depends:
   - stg.ck541_listini_materiale_in_sap
   - stg.ck542_listini_area_vendite_materiale
@@ -26,9 +25,6 @@ depends:
 @bruin """
 
 import os
-import io
-import csv
-import zipfile
 import logging
 import math
 import sys
@@ -36,7 +32,7 @@ import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "stg"))
-from prd_output_lib import output_zip_path
+from prd_output_lib import remove_previous_zips
 from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
 from ck_query_lib import PRICE_TABLES, PRICE_KEY_COLS
@@ -103,7 +99,7 @@ def sanitize(val):
     return val
 
 
-def build_zip(cur, table, source_name, cols, excluded) -> tuple[bytes, int]:
+def build_output(cur, table, source_name, cols, excluded) -> tuple[str | None, int]:
     # ordine del file in ingresso: numero progressivo del record di condizione ($$00000001, ...)
     order = ", ".join(q(c) for c in [ORDER_COL] + PRICE_KEY_COLS if c in cols) or "1"
     cur.execute(f'SELECT {", ".join(q(c) for c in cols)} FROM raw.{q(table)} WHERE "_source" = %s ORDER BY {order}',
@@ -122,18 +118,11 @@ def build_zip(cur, table, source_name, cols, excluded) -> tuple[bytes, int]:
     for check_id, discarded in dropped.items():
         add_discards(table, cols, discarded, check_id, lambda row: excluded[row_key(row)][1])
 
-    out = io.StringIO()
-    writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
-    writer.writerow(cols)
     data = [tuple(sanitize(v) for v in row) for row in kept]
-    writer.writerows(data)
-    # stesse righe nel modello di importazione SAP (out_source_mdg/excel), se in in_source_template
-    write_condition_xlsx(condition_type(cols, data, "ZPLT"), table, cols, data)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{table}.csv", out.getvalue().encode("utf-8"))
+    # righe esportate nel modello di importazione SAP (out_source_mdg/excel), se in in_source_template
+    xlsx_path = write_condition_xlsx(condition_type(cols, data, "ZPLT"), table, cols, data)
     log.info("  + raw.%s: %d righe esportate, %d escluse dai controlli", table, len(kept), len(rows) - len(kept))
-    return buf.getvalue(), len(kept)
+    return xlsx_path, len(kept)
 
 
 def main():
@@ -151,15 +140,14 @@ def main():
                 cols = get_columns(cur, table)
                 cur.execute(f'SELECT DISTINCT "_source" FROM raw.{q(table)} WHERE "_source" IS NOT NULL ORDER BY 1')
                 for (source_name,) in cur.fetchall():
-                    log.info("=== Generazione ZIP: %s ===", source_name)
-                    zip_bytes, n_rows = build_zip(cur, table, source_name, cols, excluded)
-                    output_path = output_zip_path(OUTPUT_DIR, source_name)
+                    log.info("=== Generazione Excel: %s ===", source_name)
+                    xlsx_path, n_rows = build_output(cur, table, source_name, cols, excluded)
+                    # per i listini solo l'Excel per SAP: tolti gli ZIP dei run precedenti
+                    remove_previous_zips(OUTPUT_DIR, source_name)
                     if n_rows == 0:
-                        log.warning("  ✗  %s: nessuna riga da esportare — ZIP non generato", source_name)
-                        continue
-                    with open(output_path, "wb") as f:
-                        f.write(zip_bytes)
-                    log.info("  ✓  %s  (%.1f KB)", output_path, len(zip_bytes) / 1024)
+                        log.warning("  ✗  %s: nessuna riga da esportare — Excel non generato", source_name)
+                    elif xlsx_path:
+                        log.info("  ✓  %s", xlsx_path)
             flush_discards()
     finally:
         conn.close()

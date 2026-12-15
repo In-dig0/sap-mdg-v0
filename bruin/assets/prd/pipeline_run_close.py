@@ -71,6 +71,12 @@ depends:
   - stg.ck551_zspg_gruppo_prezzi
   - stg.ck552_zspg_zspp_sconto_positivo
   - stg.ck553_zspg_zspp_valore_diverso
+  - stg.ck554_zppc_cliente_in_sap
+  - stg.ck555_zppc_materiale_in_sap
+  - stg.ck556_zppc_area_vendite_materiale
+  - stg.ck557_zppc_prezzo
+  - stg.ck558_zppc_scaglione_zero
+  - stg.ck559_zppc_prezzo_diverso
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento

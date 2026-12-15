@@ -38,6 +38,7 @@ depends:
   - prd.export_listini_zip
   - prd.export_sconti_zip
   - prd.export_sconti_zspg_zspp_zip
+  - prd.export_prezzi_cliente_zip
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
 @bruin """
@@ -59,7 +60,9 @@ from prd_export_contratti_zip import ZIP_PREFIX as CONTRATTI_ZIP, TABLE_SUFFIX a
 from prd_export_clasmat_ibp_zip import ZIP_STEM as CLASMAT_IBP_ZIP
 from prd_output_lib import zip_stem
 from prd_export_sconti_zspg_zspp_zip import output_name
-from ck_query_lib import COND_TABLES, COND_TYPES
+from ck_query_lib import COND_TABLES, COND_TYPES, PRICE_TABLES, DISCOUNT_TABLES, PPC_TABLES
+from prd_sap_template_lib import count_condition_rows
+from prd_output_lib import EXCEL_DIR
 from prd_discard_lib import DISCARDED_DIR, REPORT_DIR, count_discarded, read_xlsx, write_xlsx
 
 # Tabelle prd con nome diverso dalla tabella raw corrispondente
@@ -69,6 +72,9 @@ PRD_TO_RAW = {**PRD_CSV_NAME_CLIENTI, **PRD_CSV_NAME_DM}
 CSV_TO_RAW = {csv: table for table, csv in CSV_NAME_FORNITORI.items()}
 # Sconti ZSPG / ZSPP: un CSV per tipo condizione (ZSPG_BO, ZSPP_BO) dalla stessa tabella (ZSPG_ZSPP_BO)
 CSV_TO_RAW.update({output_name(table, ctype): table for table in COND_TABLES for ctype in COND_TYPES})
+# Condizioni di prezzo e sconti: solo l'Excel per SAP in excel/ (nessuno ZIP), nome del file -> tabella raw
+CONDITION_XLSX = {**{t: t for t in PRICE_TABLES + DISCOUNT_TABLES + PPC_TABLES},
+                  **{output_name(t, c): t for t in COND_TABLES for c in COND_TYPES}}
 
 logging.basicConfig(
     level=logging.INFO,
@@ -260,7 +266,10 @@ def main():
             if f.endswith(".zip") and zip_stem(f) != CLASMAT_IBP_ZIP   # non deriva da raw
         ])
 
-        if not zip_files:
+        xlsx_files = sorted(f for f in (os.listdir(EXCEL_DIR) if os.path.isdir(EXCEL_DIR) else [])
+                            if f.endswith(".xlsx") and zip_stem(f) in CONDITION_XLSX)
+
+        if not zip_files and not xlsx_files:
             log.warning("  Nessun file ZIP trovato in %s — quadratura impossibile.", OUTPUT_DIR)
             return
 
@@ -279,6 +288,13 @@ def main():
                 else:
                     zip_counts[table] = n
                     zip_source[table] = zf_name
+
+        # Excel per SAP delle condizioni (listini e sconti): righe dati nel modello
+        for xf_name in xlsx_files:
+            table = CONDITION_XLSX[zip_stem(xf_name)]
+            n = count_condition_rows(os.path.join(EXCEL_DIR, xf_name))
+            zip_counts[table] = zip_counts.get(table, 0) + n
+            zip_source[table] = (zip_source[table] + " + " if table in zip_source else "") + "excel/" + xf_name
 
         # ── 3. Costruisci report di quadratura ───────────────────────────────
         # Considera tutte le tabelle presenti in almeno uno dei due insiemi

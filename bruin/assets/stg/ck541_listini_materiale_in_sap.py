@@ -4,7 +4,8 @@ type: python
 depends:
   - stg.clean_check_results
 description: >
-  CK541 — CROSS_SOURCE: Listini di vendita (ZPLT_BO, ZPLT_FA: tabelle in ck_query_lib.PRICE_TABLES):
+  CK541 — CROSS_SOURCE: Listini di vendita (ZPLT_BO, ZPLT_FA in euro e ZPLT_BO_USD,
+  ZPLT_FA_USD in dollari: tabelle in ck_query_lib.PRICE_TABLES):
   il materiale (Material) deve essere già migrato in SAP, cioè presente in ref.SAP_EXPORT_MARA
   (MATNR). Confronto senza spazi iniziali e finali.
   Con l'esclusione dall'output attiva nel catalogo (default: attivata) la riga non è esportata

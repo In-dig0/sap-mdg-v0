@@ -598,23 +598,23 @@ VALUES
      'SAP_EXPORT_BUT000 (BU_SORT2 -> PARTNER)','Error','SAP_REF',TRUE,NOW()),
 
     ('CK541','Listini di vendita: il materiale deve essere già migrato in SAP',
-     'PRICE','ZPLT_BO / ZPLT_FA','Material',
+     'PRICE','ZPLT_BO / ZPLT_FA (EUR e USD)','Material',
      'SAP_EXPORT_MARA (MATNR)','Error','CROSS_SOURCE',TRUE,NOW()),
 
     ('CK542','Listini di vendita: l''area vendite del prezzo deve essere aperta per il materiale in SAP',
-     'PRICE','ZPLT_BO / ZPLT_FA','SalesOrganization + DistributionChannel + Material',
+     'PRICE','ZPLT_BO / ZPLT_FA (EUR e USD)','SalesOrganization + DistributionChannel + Material',
      'SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG)','Error','CROSS_SOURCE',TRUE,NOW()),
 
     ('CK543','Listini di vendita: l''unità di misura del prezzo deve essere l''unità base del materiale in SAP',
-     'PRICE','ZPLT_BO / ZPLT_FA','ConditionQuantityUnit',
+     'PRICE','ZPLT_BO / ZPLT_FA (EUR e USD)','ConditionQuantityUnit',
      'SAP_EXPORT_MARA (MEINS; ST = PZ, L = LT)','Error','CROSS_SOURCE',TRUE,NOW()),
 
     ('CK544','Listini di vendita: l''importo del prezzo deve essere maggiore di zero',
-     'PRICE','ZPLT_BO / ZPLT_FA','ConditionRateValueText',
+     'PRICE','ZPLT_BO / ZPLT_FA (EUR e USD)','ConditionRateValueText',
      NULL,'Error','EXISTENCE',TRUE,NOW()),
 
     ('CK545','Listini di vendita: lo stesso prezzo presente nei listini di Bologna e di Faenza deve avere lo stesso importo',
-     'PRICE','ZPLT_BO / ZPLT_FA','ConditionType + SalesOrganization + DistributionChannel + Material',
+     'PRICE','ZPLT_BO / ZPLT_FA (EUR e USD)','ConditionType + SalesOrganization + DistributionChannel + Material',
      'altri listini (ConditionRateValueText)','Warning','CROSS_TABLE',TRUE,NOW()),
 
     ('CK546','Sconti cliente: il conto cliente o il destinatario merci deve essere valorizzato e avere un BP in SAP',
@@ -648,6 +648,30 @@ VALUES
     ('CK553','Sconti ZSPG / ZSPP: la stessa condizione presente nei file di Bologna e di Faenza deve avere lo stesso valore',
      'PRICE','ZSPG_ZSPP_BO / ZSPG_ZSPP_FA','ConditionType + area vendite + ShipToParty / Customer + MaterialPricingGroup / Material',
      'altri file ZSPG / ZSPP','Warning','CROSS_TABLE',TRUE,NOW()),
+
+    ('CK554','Prezzi cliente ZPPC: il conto cliente o il destinatario merci deve essere valorizzato e avere un BP in SAP',
+     'PRICE','ZPPC_BO / ZPPC_FA','Customer / ShipToParty',
+     'SAP_EXPORT_BUT000 (BU_SORT2)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK555','Prezzi cliente ZPPC: il materiale deve essere già migrato in SAP',
+     'PRICE','ZPPC_BO / ZPPC_FA','Material',
+     'SAP_EXPORT_MARA (MATNR)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK556','Prezzi cliente ZPPC: il materiale deve avere in SAP l''area vendite della condizione',
+     'PRICE','ZPPC_BO / ZPPC_FA','Material + SalesOrganization + DistributionChannel',
+     'SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK557','Prezzi cliente ZPPC: il prezzo deve essere maggiore di zero e quello degli scaglioni non negativo',
+     'PRICE','ZPPC_BO / ZPPC_FA','ConditionRateValueUnit (prezzo, intestazione senza ETag) / scaglioni',
+     NULL,'Error','EXISTENCE',TRUE,NOW()),
+
+    ('CK558','Prezzi cliente ZPPC: il prezzo di uno scaglione non deve essere zero',
+     'PRICE','ZPPC_BO / ZPPC_FA','ConditionScaleRateValue (ultima colonna, intestazione senza ETag)',
+     NULL,'Warning','FORMAT',TRUE,NOW()),
+
+    ('CK559','Prezzi cliente ZPPC: la stessa condizione presente nei file di Bologna e di Faenza deve avere gli stessi valori',
+     'PRICE','ZPPC_BO / ZPPC_FA','ConditionType + area vendite + ShipToParty / Customer + Material',
+     'altri file ZPPC (prezzo e scaglioni)','Warning','CROSS_TABLE',TRUE,NOW()),
 
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
@@ -714,6 +738,9 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK5
 --   (prd.export_clasmat_zip; CK539 esclude il materiale da tutti e tre i file): default attivato.
 --   CK541 materiale non in SAP, CK542 area vendite non aperta, CK543 unità di misura e CK544
 --   importo non maggiore di zero dei listini di vendita (prd.export_listini_zip): default attivato.
+--   CK554 cliente senza BP, CK555 materiale non in SAP, CK556 area vendite non aperta e CK557 prezzo
+--   non maggiore di zero dei prezzi cliente ZPPC (prd.export_prezzi_cliente_zip): default attivato.
+--   CK558 scaglioni ZPPC con prezzo zero (esclusa solo la riga dello scaglione): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -724,7 +751,7 @@ SET exclude_supported = check_id IN (
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
         'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544', 'CK548',
-        'CK549', 'CK550', 'CK551', 'CK552'),
+        'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -733,4 +760,5 @@ SET exclude_supported = check_id IN (
         'CK220', 'CK404', 'CK403', 'CK526',
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539',
-        'CK541', 'CK542', 'CK543', 'CK544', 'CK548', 'CK549', 'CK550', 'CK551', 'CK552');
+        'CK541', 'CK542', 'CK543', 'CK544', 'CK548', 'CK549', 'CK550', 'CK551', 'CK552',
+        'CK554', 'CK555', 'CK556', 'CK557', 'CK558');

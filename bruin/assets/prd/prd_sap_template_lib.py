@@ -208,3 +208,15 @@ def write_condition_xlsx(condition_type: str, output_name: str, cols: list, rows
                 dst.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED)
     log.info("  [EXCEL] %s: %d righe nel modello %s", out_path, len(rows), tname)
     return out_path
+
+
+def count_condition_rows(path: str) -> int:
+    """Righe dati (dopo la riga dei nomi tecnici) nel foglio dati di un Excel scritto da write_condition_xlsx."""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    try:
+        ws = wb[DATA_SHEET]
+        field_row, _ = find_field_row(ws)
+        return sum(1 for row in ws.iter_rows(min_row=field_row + 1, values_only=True)
+                   if any(v not in (None, "") for v in row))
+    finally:
+        wb.close()
