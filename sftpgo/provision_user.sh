@@ -78,6 +78,7 @@ echo "Token ottenuto."
 #   /in_source_pprod → tutto (upload ZIP dall'ERP)
 #   /in_source_sap   → tutto (upload XLSX tabelle SAP)
 #   /in_source_others→ tutto (upload XLSX altre sorgenti)
+#   /in_source_template → tutto (modelli di importazione SAP in XLSX, es. Modello_ZPLT.xlsx)
 #   /out_source_mdg  → list, download (output pipeline MDG, sola lettura)
 
 PUBLIC_KEYS_JSON="[]"
@@ -102,6 +103,7 @@ PAYLOAD=$(cat <<EOF
     "/in_source_pprod": ["*"],
     "/in_source_sap":   ["*"],
     "/in_source_others":["*"],
+    "/in_source_template":["*"],
     "/out_source_mdg":  ["list", "download"]
   },
   "upload_bandwidth": 0,
@@ -142,6 +144,6 @@ echo "Provisioning completato!"
 echo "  SFTP user : ${MDG_USER}"
 echo "  Home dir  : /datalake"
 echo "  Cartelle  : in_source_pprod, in_source_sap,"
-echo "              in_source_others, out_source_mdg"
+echo "              in_source_others, in_source_template, out_source_mdg"
 echo "  WebAdmin  : http://localhost:${ADMIN_PORT}"
 echo "=================================================="

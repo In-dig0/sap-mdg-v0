@@ -19,6 +19,9 @@ description: >
     - CK552: sconto (o scaglione) positivo o non numerico.
   CK553 (stessa condizione con valori diversi tra Bologna e Faenza) è solo una segnalazione.
   Il CSV usa separatore ";" e non include colonne audit; se non resta nessuna riga lo ZIP non è generato.
+  Le stesse righe anche nei modelli di importazione SAP Modello_ZSPG.xlsx e Modello_ZSPP.xlsx
+  (in_source_template), in out_source_mdg/excel/<ZSPG|ZSPP>_<BO|FA>_MDGOUT_<YYYYMMDD_HHMI>.xlsx
+  (prd_sap_template_lib); senza modello l'Excel non è generato.
   Output: /project/datalake/out_source_mdg/<ZSPG|ZSPP>_<BO|FA>_MDGOUT_<YYYYMMDD_HHMI>.zip
 depends:
   - ingestion.ingest_xlsx_to_ref
@@ -45,6 +48,7 @@ from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
 from ck_query_lib import (COND_TABLES, COND_TYPES, COND_KEY_COLS, COND_IS_SCALE, COND_RECORD,
                           DISC_TYPE, DISCOUNT_PARTNERS)
+from prd_sap_template_lib import write_condition_xlsx
 
 logging.basicConfig(
     level=logging.INFO,
@@ -156,7 +160,10 @@ def build_zip(cur, table, source_name, ctype, cols, excluded, bp_map, keep_legac
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
     writer.writerow(cols)
-    writer.writerows([tuple(sanitize(v) for v in row) for row in kept])
+    data = [tuple(sanitize(v) for v in row) for row in kept]
+    writer.writerows(data)
+    # stesse righe nel modello di importazione SAP Modello_<ZSPG|ZSPP>.xlsx (out_source_mdg/excel)
+    write_condition_xlsx(ctype, output_name(table, ctype), cols, data)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(csv_name, out.getvalue().encode("utf-8"))

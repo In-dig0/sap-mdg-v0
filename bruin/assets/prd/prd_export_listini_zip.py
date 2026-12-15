@@ -14,6 +14,9 @@ description: >
     - CK544: importo del prezzo vuoto, non numerico, zero o negativo.
   Il CSV usa separatore ";" e non include colonne audit.
   Un ZIP separato per ogni valore distinto di _source; se non resta nessuna riga lo ZIP non è generato.
+  Le stesse righe anche nel modello di importazione SAP Modello_ZPLT.xlsx (in_source_template), in
+  out_source_mdg/excel/<tabella>_MDGOUT_<YYYYMMDD_HHMI>.xlsx (prd_sap_template_lib); senza modello
+  l'Excel non è generato.
   Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
 depends:
   - stg.ck541_listini_materiale_in_sap
@@ -37,6 +40,7 @@ from prd_output_lib import output_zip_path
 from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
 from ck_query_lib import PRICE_TABLES, PRICE_KEY_COLS
+from prd_sap_template_lib import write_condition_xlsx, condition_type
 
 logging.basicConfig(
     level=logging.INFO,
@@ -121,7 +125,10 @@ def build_zip(cur, table, source_name, cols, excluded) -> tuple[bytes, int]:
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
     writer.writerow(cols)
-    writer.writerows([tuple(sanitize(v) for v in row) for row in kept])
+    data = [tuple(sanitize(v) for v in row) for row in kept]
+    writer.writerows(data)
+    # stesse righe nel modello di importazione SAP (out_source_mdg/excel), se in in_source_template
+    write_condition_xlsx(condition_type(cols, data, "ZPLT"), table, cols, data)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{table}.csv", out.getvalue().encode("utf-8"))

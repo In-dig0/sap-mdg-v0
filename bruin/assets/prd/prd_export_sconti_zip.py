@@ -14,6 +14,9 @@ description: >
   CK547 (stesso sconto con valori diversi tra i file) è solo una segnalazione. Le colonne senza nome dell'intestazione (separatore finale) restano senza nome.
   Il CSV usa separatore ";" e non include colonne audit.
   Un ZIP separato per ogni valore distinto di _source; se non resta nessuna riga lo ZIP non è generato.
+  Le stesse righe anche nel modello di importazione SAP Modello_ZSPT.xlsx (in_source_template), in
+  out_source_mdg/excel/<tabella>_MDGOUT_<YYYYMMDD_HHMI>.xlsx, con i valori sotto le colonne giuste
+  (intestazione senza ETag riallineata); senza modello l'Excel non è generato.
   Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
 depends:
   - ingestion.ingest_xlsx_to_ref
@@ -38,6 +41,7 @@ from prd_output_lib import output_zip_path, original_codes
 from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
 from ck_query_lib import DISCOUNT_TABLES, DISCOUNT_KEY_COLS, DISCOUNT_PARTNERS
+from prd_sap_template_lib import write_condition_xlsx, condition_type
 
 logging.basicConfig(
     level=logging.INFO,
@@ -162,7 +166,11 @@ def build_zip(cur, table, source_name, cols, bp_map, keep_legacy, excluded=None)
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
     writer.writerow(["" if UNNAMED.match(c) else c for c in cols])
-    writer.writerows([tuple(sanitize(v) for v in row) for row in kept])
+    data = [tuple(sanitize(v) for v in row) for row in kept]
+    writer.writerows(data)
+    # stesse righe nel modello di importazione SAP (out_source_mdg/excel), se in in_source_template;
+    # l'intestazione senza ETag è riallineata (prd_sap_template_lib.align_missing_etag)
+    write_condition_xlsx(condition_type(cols, data, "ZSPT"), table, cols, data)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(f"{table}.csv", out.getvalue().encode("utf-8"))

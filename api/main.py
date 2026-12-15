@@ -56,6 +56,8 @@ def semaphore_path(env: Optional[str] = None) -> Path:
 SEMAPHORE_PATH    = os.getenv("SEMAPHORE_PATH", "/data/inbound/DATASET_READY.txt")
 SAP_PATH          = Path(os.getenv("SAP_PATH", "/data/in_source_sap"))
 OTHERS_PATH       = Path(os.getenv("OTHERS_PATH", "/data/in_source_others"))
+# Modelli di importazione SAP (XLSX): comuni a tutti gli ambienti, nessuna sottocartella per ambiente
+TEMPLATE_PATH     = Path(os.getenv("TEMPLATE_PATH", "/data/in_source_template"))
 OUT_MDG_PATH      = Path(os.getenv("OUT_MDG_PATH", "/data/out_source_mdg"))
 LOG_DIR           = Path(os.getenv("LOG_DIR", "/logs"))
 
@@ -65,6 +67,7 @@ FOLDER_REGISTRY: dict[str, dict] = {
     "inbox":   {"path": lambda: env_path(Path(SEMAPHORE_PATH).parent), "label": "in_source_pprod",  "semaphore": True,  "readonly": False},
     "sap":     {"path": lambda: env_path(SAP_PATH),                    "label": "in_source_sap",     "semaphore": False, "readonly": False},
     "others":  {"path": lambda: env_path(OTHERS_PATH),                 "label": "in_source_others",  "semaphore": False, "readonly": False},
+    "template": {"path": lambda: TEMPLATE_PATH,                         "label": "in_source_template", "semaphore": False, "readonly": False},
     "out_mdg": {"path": lambda: env_path(OUT_MDG_PATH),                "label": "out_source_mdg",    "semaphore": False, "readonly": False},
     # ZIP dell'estrazione ristretta (test), generati se stg.export_filter contiene codici
     "out_mdg_test": {"path": lambda: env_path(OUT_MDG_PATH) / "test",  "label": "out_source_mdg/test", "semaphore": False, "readonly": False},
@@ -1158,6 +1161,27 @@ def delete_all_others_files():
 @app.post("/files/others/upload", tags=["File"])
 async def upload_others_file(file: UploadFile):
     return await _upload_file("others", file)
+
+
+# ── Endpoints per cartella template (in_source_template) ─────────────────────
+# Modelli di importazione SAP (es. Modello_ZPLT.xlsx), comuni a tutti gli ambienti
+
+@app.get("/files/template", tags=["File"])
+def list_template():
+    """Lista i file nella cartella in_source_template."""
+    return _list_optional_folder("template")
+
+@app.delete("/files/template/{filename}", tags=["File"])
+def delete_template_file(filename: str):
+    return _delete_file("template", filename)
+
+@app.delete("/files/template", tags=["File"])
+def delete_all_template_files():
+    return _delete_all_files("template")
+
+@app.post("/files/template/upload", tags=["File"])
+async def upload_template_file(file: UploadFile):
+    return await _upload_file("template", file)
 
 
 # ── Endpoint download generico ────────────────────────────────────────────────

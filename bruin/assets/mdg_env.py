@@ -64,6 +64,18 @@ IN_PPROD  = env_folder("in_source_pprod")    # ZIP/CSV dell'ERP
 IN_SAP    = env_folder("in_source_sap")      # tabelle di controllo SAP (XLSX)
 IN_OTHERS = env_folder("in_source_others")   # altri XLSX (tabelle STG da file)
 OUT_MDG   = env_folder("out_source_mdg")     # output di MDG
+# Modelli di importazione SAP (XLSX, es. Modello_ZPLT.xlsx): comuni a tutti gli ambienti; un modello
+# nella sottocartella dell'ambiente (in_source_template/<AMBIENTE>/) ha la precedenza
+IN_TEMPLATE = os.path.join(DATALAKE, "in_source_template")
+
+
+def template_file(name: str, env: str = MDG_ENV) -> str | None:
+    """Percorso del modello di importazione SAP name (prima nell'ambiente, poi comune); None se non c'è."""
+    for folder in (env_folder("in_source_template", env), IN_TEMPLATE):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            return path
+    return None
 
 # Stato dei controlli (attivo, "Escludi dall'output") scritto dalla pagina Check Catalog
 CHECK_STATES_FILE = os.path.join(
