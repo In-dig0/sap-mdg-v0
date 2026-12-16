@@ -71,6 +71,9 @@ depends:
   - stg.ck564_so_area_vendite_materiale
   - stg.ck565_so_materiale_stato_sap
   - stg.ck567_so_prezzo_quantita
+  - stg.ck568_origine_fornitore_in_sap
+  - stg.ck569_origine_materiale_in_eina
+  - stg.ck570_origine_coppia_in_eina
 @bruin """
 
 import os

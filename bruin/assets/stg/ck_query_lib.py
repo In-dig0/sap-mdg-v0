@@ -683,3 +683,92 @@ def ppc_who(alias: str = "x") -> str:
     return (f"CASE WHEN {alias}.customer <> '' THEN 'Cliente [' || {alias}.customer "
             f"ELSE 'Destinatario merci [' || {alias}.shipto END || '], materiale [' || {alias}.matnr "
             f"|| '], area vendite ' || {alias}.vkorg || '/' || {alias}.vtweg")
+
+
+# ---------------------------------------------------------------------------
+# Origine preferenziale dei prodotti (dichiarazioni dei fornitori): ORIGINE_MERCI_2026_2027_ENTRATE_2025.zip
+# con il CSV dello stesso nome, per l'aggiornamento massivo degli info record acquisti già in SAP (EINA).
+# Valgono solo le righe con ORIGINE_UE = YES (o SI), NO, DDT. Controlli CK568-CK572, export
+# prd.export_origine_inforecord_xlsx. object_key = COD_FORN/CODMAT.
+# ---------------------------------------------------------------------------
+ORIGIN_TABLE = "ORIGINE_MERCI_2026_2027_ENTRATE_2025"
+ORIGIN_REQUIRED = [("raw", ORIGIN_TABLE), ("ref", "SAP_EXPORT_EINA"), ("ref", "SAP_EXPORT_BUT000"),
+                   ("ref", "SAP_EXPORT_T005S")]
+ORIGIN_CLI_SUPPLIER = "S_SUPPL_GEN#AddDatiGenerali"
+ORIGIN_MONTHS = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
+
+
+def origin_rows_sql(cur) -> str:
+    """
+    Una riga per riga del file, colonne: rid (ctid in raw), _source, object_key, cod_forn, codmat, origine (YES, NO,
+    DDT o il valore del file), paese, scadenza, verifica (valori del file senza spazi), valida (origine ammessa),
+    bp (BP SAP del fornitore, NULL se assente), mat_ok (materiale in EINA), infnr e lifnr (info record
+    di EINA non cancellato della coppia fornitore / materiale, NULL se assente), paese_ok (codice in SAP_EXPORT_T005S),
+    data_ok (scadenza come data, NULL se vuota o non valida), n_dup (1 = riga da usare, >1 = altra
+    riga dello stesso info record; precedenza YES, NO, DDT, poi ordine del file).
+    BP del fornitore come negli info record: BU_SORT1 (gruppi ZBP e ZIC) o, per i fornitori 05a,
+    REF_KUNNR tramite BU_SORT2. Con più BP vale quello che ha l'info record del materiale.
+    """
+    groups = """TRIM(b."BU_GROUP") IN ('ZBP', 'ZIC')"""
+    via_customer = ""
+    if table_exists(cur, "raw", ORIGIN_CLI_SUPPLIER):
+        via_customer = f"""
+            UNION
+            SELECT TRIM(a."LIFNR(k/*)"), LTRIM(TRIM(b."PARTNER"), '0')
+            FROM raw.{q(ORIGIN_CLI_SUPPLIER)} a
+            JOIN ref."SAP_EXPORT_BUT000" b ON TRIM(b."BU_SORT2") = TRIM(a."REF_KUNNR")
+            WHERE {groups} AND COALESCE(TRIM(a."REF_KUNNR"), '') <> ''"""
+    months = ", ".join(f"'{m}'" for m in ORIGIN_MONTHS)
+    return f"""
+WITH base AS (
+        SELECT r.ctid AS rid, ROW_NUMBER() OVER (ORDER BY r.ctid) AS rn, r."_source",
+               COALESCE(TRIM(r."COD_FORN"), '') AS cod_forn, COALESCE(TRIM(r."CODMAT"), '') AS codmat,
+               CASE UPPER(COALESCE(TRIM(r."ORIGINE_UE"), '')) WHEN 'SI' THEN 'YES'
+                    ELSE UPPER(COALESCE(TRIM(r."ORIGINE_UE"), '')) END AS origine,
+               UPPER(COALESCE(TRIM(r."PAESE_DI_ORIGNE"), '')) AS paese,
+               COALESCE(TRIM(r."SCADENZA_VALIDITA'"), '') AS scadenza,
+               COALESCE(TRIM(r."VERIFICA_DDT"), '') AS verifica
+        FROM raw.{q(ORIGIN_TABLE)} r),
+     d AS (SELECT rid, m[1]::int AS gg, ARRAY_POSITION(ARRAY[{months}], LOWER(m[2])) AS mm,
+                  CASE WHEN LENGTH(m[3]) = 2 THEN 2000 + m[3]::int ELSE m[3]::int END AS aa
+           FROM (SELECT rid, REGEXP_MATCH(scadenza, '^([0-9]{{1,2}})-([A-Za-z]{{3}})-([0-9]{{2}}|20[0-9]{{2}})$') AS m
+                 FROM base) s WHERE m IS NOT NULL),
+     dt AS (SELECT rid, MAKE_DATE(aa, mm, 1) + (gg - 1) AS data_ok FROM d
+            WHERE mm IS NOT NULL AND gg >= 1
+              AND EXTRACT(MONTH FROM MAKE_DATE(aa, mm, 1) + (gg - 1)) = mm),
+     sup AS (SELECT TRIM(b."BU_SORT1") AS code, LTRIM(TRIM(b."PARTNER"), '0') AS bp
+             FROM ref."SAP_EXPORT_BUT000" b
+             WHERE {groups} AND COALESCE(TRIM(b."BU_SORT1"), '') <> ''{via_customer}),
+     sup1 AS (SELECT code, MIN(bp) AS bp FROM sup GROUP BY 1),
+     eina AS (SELECT TRIM("INFNR") AS infnr, TRIM("LIFNR") AS lifnr, TRIM("MATNR") AS matnr
+              FROM ref."SAP_EXPORT_EINA"
+              WHERE COALESCE(TRIM("LOEKZ"), '') = '' AND COALESCE(TRIM("MATNR"), '') <> ''),
+     mat AS (SELECT DISTINCT matnr FROM eina),
+     pair AS (SELECT DISTINCT ON (b.rid) b.rid, e.infnr, e.lifnr
+              FROM base b JOIN sup ON sup.code = b.cod_forn
+              JOIN eina e ON e.matnr = b.codmat AND LTRIM(e.lifnr, '0') = sup.bp
+              ORDER BY b.rid, e.infnr),
+     land AS (SELECT DISTINCT TRIM("LAND1") AS land1 FROM ref."SAP_EXPORT_T005S"),
+     x AS (SELECT b.*, b.cod_forn || '/' || b.codmat AS object_key, b.origine IN ('YES', 'NO', 'DDT') AS valida,
+                  sup1.bp, mat.matnr IS NOT NULL AS mat_ok, pair.infnr, pair.lifnr,
+                  land.land1 IS NOT NULL AS paese_ok, dt.data_ok
+           FROM base b
+           LEFT JOIN sup1 ON sup1.code = b.cod_forn
+           LEFT JOIN mat ON mat.matnr = b.codmat
+           LEFT JOIN pair ON pair.rid = b.rid
+           LEFT JOIN land ON land.land1 = b.paese
+           LEFT JOIN dt ON dt.rid = b.rid)
+SELECT x.*, CASE WHEN valida AND infnr IS NOT NULL
+                 THEN ROW_NUMBER() OVER (PARTITION BY valida, infnr
+                                         ORDER BY ARRAY_POSITION(ARRAY['YES', 'NO', 'DDT'], origine), rn)
+                 ELSE 1 END AS n_dup
+FROM x"""
+
+
+def origin_check_sql(cur, message: str, ok_message: str = "NULL", where: str = "TRUE") -> str:
+    """Query di un controllo sull'origine: message e ok_message sono espressioni SQL sulle colonne di
+    origin_rows_sql (alias x), solo righe con origine ammessa."""
+    return f"""
+SELECT '{ORIGIN_TABLE}', x.object_key, {message}, x."_source", {ok_message}
+FROM ({origin_rows_sql(cur)}) x
+WHERE x.valida AND ({where})"""

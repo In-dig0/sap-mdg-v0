@@ -705,6 +705,26 @@ VALUES
      'SO','S_VBAP_COND + S_VBEP','KBETR / WMENG(*)',
      NULL,'Error','EXISTENCE',TRUE,NOW()),
 
+    ('CK568','Origine preferenziale: il fornitore deve avere un BP in SAP',
+     'PIR','ORIGINE_MERCI_2026_2027_ENTRATE_2025','COD_FORN',
+     'SAP_EXPORT_BUT000 (BU_SORT1)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK569','Origine preferenziale: il materiale deve avere un info record acquisti in SAP',
+     'PIR','ORIGINE_MERCI_2026_2027_ENTRATE_2025','CODMAT',
+     'SAP_EXPORT_EINA (MATNR)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK570','Origine preferenziale: la coppia fornitore e materiale deve avere un info record acquisti in SAP',
+     'PIR','ORIGINE_MERCI_2026_2027_ENTRATE_2025','COD_FORN + CODMAT',
+     'SAP_EXPORT_EINA (LIFNR + MATNR)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK571','Origine preferenziale: il paese di origine deve essere un codice paese SAP e la scadenza una data valida',
+     'PIR','ORIGINE_MERCI_2026_2027_ENTRATE_2025','PAESE_DI_ORIGNE / SCADENZA_VALIDITA''',
+     'SAP_EXPORT_T005S (LAND1)','Warning','SAP_REF',TRUE,NOW()),
+
+    ('CK572','Origine preferenziale: una sola riga per info record acquisti (fornitore e materiale)',
+     'PIR','ORIGINE_MERCI_2026_2027_ENTRATE_2025','COD_FORN + CODMAT',
+     NULL,'Warning','DUPLICATE',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -775,6 +795,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK5
 --   CK558 scaglioni ZPPC con prezzo zero (esclusa solo la riga dello scaglione): default attivato.
 --   CK560-CK565 e CK567 ordini di vendita (prd.export_ordini_vendita_zip): CK561 esclude l'ordine intero,
 --   CK562 solo la riga del vettore, gli altri la posizione (o l'ordine senza posizioni): default attivato.
+--   CK568 fornitore senza BP, CK569 materiale e CK570 coppia senza info record dell'origine preferenziale
+--   (prd.export_origine_inforecord_xlsx): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -786,7 +808,8 @@ SET exclude_supported = check_id IN (
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
         'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544', 'CK548',
         'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
-        'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567'),
+        'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
+        'CK568', 'CK569', 'CK570'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -797,4 +820,5 @@ SET exclude_supported = check_id IN (
         'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539',
         'CK541', 'CK542', 'CK543', 'CK544', 'CK548', 'CK549', 'CK550', 'CK551', 'CK552',
         'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
-        'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567');
+        'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
+        'CK568', 'CK569', 'CK570');

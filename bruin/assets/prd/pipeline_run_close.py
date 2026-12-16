@@ -85,6 +85,11 @@ depends:
   - stg.ck565_so_materiale_stato_sap
   - stg.ck566_so_consegna_passata
   - stg.ck567_so_prezzo_quantita
+  - stg.ck568_origine_fornitore_in_sap
+  - stg.ck569_origine_materiale_in_eina
+  - stg.ck570_origine_coppia_in_eina
+  - stg.ck571_origine_paese_scadenza
+  - stg.ck572_origine_riga_duplicata
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento
@@ -113,6 +118,7 @@ depends:
   - prd.export_gruppo_prodotti_xlsx
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
+  - prd.export_origine_inforecord_xlsx
   - prd.export_check_discards
 description: >
   Chiude il record in stg.pipeline_runs al termine del run.

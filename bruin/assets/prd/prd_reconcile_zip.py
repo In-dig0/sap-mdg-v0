@@ -42,6 +42,7 @@ depends:
   - prd.export_prezzi_cliente_zip
   - prd.export_clienti_vendite_xlsx
   - prd.export_fornitori_conto_lavoro_xlsx
+  - prd.export_origine_inforecord_xlsx
 @bruin """
 
 import os
@@ -61,9 +62,10 @@ from prd_export_contratti_zip import ZIP_PREFIX as CONTRATTI_ZIP, TABLE_SUFFIX a
 from prd_export_clasmat_ibp_zip import ZIP_STEM as CLASMAT_IBP_ZIP
 from prd_output_lib import zip_stem
 from prd_export_sconti_zspg_zspp_zip import output_name
-from ck_query_lib import COND_TABLES, COND_TYPES, PRICE_TABLES, DISCOUNT_TABLES, PPC_TABLES
+from ck_query_lib import COND_TABLES, COND_TYPES, ORIGIN_TABLE, PRICE_TABLES, DISCOUNT_TABLES, PPC_TABLES
 from prd_sap_template_lib import count_condition_rows
 from prd_output_lib import EXCEL_DIR
+from prd_export_origine_inforecord_xlsx import OUTPUT_STEM as ORIGIN_XLSX, count_rows as count_origin_rows
 from prd_discard_lib import DISCARDED_DIR, REPORT_DIR, count_discarded, read_xlsx, write_xlsx
 
 # Tabelle prd con nome diverso dalla tabella raw corrispondente
@@ -268,7 +270,7 @@ def main():
         ])
 
         xlsx_files = sorted(f for f in (os.listdir(EXCEL_DIR) if os.path.isdir(EXCEL_DIR) else [])
-                            if f.endswith(".xlsx") and zip_stem(f) in CONDITION_XLSX)
+                            if f.endswith(".xlsx") and zip_stem(f) in {**CONDITION_XLSX, ORIGIN_XLSX: ORIGIN_TABLE})
 
         if not zip_files and not xlsx_files:
             log.warning("  Nessun file ZIP trovato in %s — quadratura impossibile.", OUTPUT_DIR)
@@ -290,10 +292,11 @@ def main():
                     zip_counts[table] = n
                     zip_source[table] = zf_name
 
-        # Excel per SAP delle condizioni (listini e sconti): righe dati nel modello
+        # Excel per SAP delle condizioni (listini e sconti, righe dati nel modello) e dell'origine preferenziale
         for xf_name in xlsx_files:
-            table = CONDITION_XLSX[zip_stem(xf_name)]
-            n = count_condition_rows(os.path.join(EXCEL_DIR, xf_name))
+            is_origin = zip_stem(xf_name) == ORIGIN_XLSX
+            table = ORIGIN_TABLE if is_origin else CONDITION_XLSX[zip_stem(xf_name)]
+            n = (count_origin_rows if is_origin else count_condition_rows)(os.path.join(EXCEL_DIR, xf_name))
             zip_counts[table] = zip_counts.get(table, 0) + n
             zip_source[table] = (zip_source[table] + " + " if table in zip_source else "") + "excel/" + xf_name
 
