@@ -64,6 +64,13 @@ depends:
   - stg.ck556_zppc_area_vendite_materiale
   - stg.ck557_zppc_prezzo
   - stg.ck558_zppc_scaglione_zero
+  - stg.ck560_so_orphans
+  - stg.ck561_so_cliente_in_sap
+  - stg.ck562_so_vettore_in_sap
+  - stg.ck563_so_materiale_in_sap
+  - stg.ck564_so_area_vendite_materiale
+  - stg.ck565_so_materiale_stato_sap
+  - stg.ck567_so_prezzo_quantita
 @bruin """
 
 import os

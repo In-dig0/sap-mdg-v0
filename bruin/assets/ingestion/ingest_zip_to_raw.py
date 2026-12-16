@@ -23,7 +23,8 @@ description: >
   Codice materiale senza spazi iniziali e finali (TRIM_COLS): materiali DM03A, codici
   doganali S_MARITC, distinte base, info record acquisti. Il numero di valori corretti è loggato.
   Righe con un numero di campi diverso dall'intestazione (in eccesso o mancanti) non sono
-  caricate. Righe scartate e duplicati sono anche scritti in
+  caricate; eccezione S_VBPA (TRAILING_SEPARATOR_TABLES, ordini di vendita), le cui righe hanno un
+  separatore in più a fine riga: il campo finale, se vuoto, è tolto. Righe scartate e duplicati sono anche scritti in
   out_source_mdg/discarded/ingestione_scarti.xlsx (ZIP, CSV, TABELLA, RIGA, CHIAVE, MOTIVO, CONTENUTO),
   riscritto a ogni run (rimosso se non ci sono scarti).
   Colonne audit: _source TEXT, _loaded_at TIMESTAMPTZ.
@@ -72,6 +73,10 @@ TABLE_PREFIX = {"S_SUPPL_BANK#": "S_SUPP_BANK#"}
 # inizio del nome ZIP -> suffisso aggiunto al nome tabella (es. S_EKKO -> S_EKKO#CONTRATTI,
 # per non mescolare i contratti con gli ordini di acquisto di DM27_MM-OrdAcq)
 ZIP_TABLE_SUFFIX = {"DM14_CONTRATTI": "#CONTRATTI"}
+
+# Tabelle il cui CSV ha nelle righe un ";" finale in più rispetto all'intestazione (difetto
+# dell'estrazione ERP): il campo in eccesso è tolto, solo se vuoto, altrimenti la riga è scartata
+TRAILING_SEPARATOR_TABLES = {"S_VBPA"}
 
 # Colonne con il codice materiale da caricare senza spazi iniziali e finali (l'ERP
 # riempie il codice con spazi fino a 20 caratteri): tabella raw -> colonne
@@ -201,6 +206,24 @@ class BadLineCollector:
         )
 
 
+def drop_trailing_separator(clean: bytes, csv_filename: str) -> bytes:
+    """Toglie l'ultimo campo, se vuoto, dalle righe con un campo in più dell'intestazione."""
+    rows = list(csv.reader(io.StringIO(clean.decode("utf-8"), newline=""), delimiter=";"))
+    if not rows:
+        return clean
+    expected, n = len(rows[0]), 0
+    for row in rows[1:]:
+        if len(row) == expected + 1 and not row[-1].strip():
+            row.pop()
+            n += 1
+    if not n:
+        return clean
+    log.warning(f"    [SEPARATORE] {csv_filename}: tolto il separatore finale in eccesso da {n} righe")
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=";", lineterminator="\r\n").writerows(rows)
+    return buf.getvalue().encode("utf-8")
+
+
 def scan_bad_lines(clean_bytes: bytes, csv_filename: str) -> list:
     """
     Pre-scansiona il CSV per trovare i record con un numero di campi diverso dall'header.
@@ -242,6 +265,8 @@ def read_csv_safe(raw_bytes: bytes, csv_filename: str, zip_name: str = "", table
     """
     # Step 1: pulizia byte
     clean = clean_bytes(raw_bytes, csv_filename)
+    if table in TRAILING_SEPARATOR_TABLES:
+        clean = drop_trailing_separator(clean, csv_filename)
 
     # Step 2: pre-scansione per identificare righe malformate con dettaglio
     bad_lines = scan_bad_lines(clean, csv_filename)

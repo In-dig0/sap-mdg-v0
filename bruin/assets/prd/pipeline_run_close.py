@@ -77,6 +77,14 @@ depends:
   - stg.ck557_zppc_prezzo
   - stg.ck558_zppc_scaglione_zero
   - stg.ck559_zppc_prezzo_diverso
+  - stg.ck560_so_orphans
+  - stg.ck561_so_cliente_in_sap
+  - stg.ck562_so_vettore_in_sap
+  - stg.ck563_so_materiale_in_sap
+  - stg.ck564_so_area_vendite_materiale
+  - stg.ck565_so_materiale_stato_sap
+  - stg.ck566_so_consegna_passata
+  - stg.ck567_so_prezzo_quantita
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento

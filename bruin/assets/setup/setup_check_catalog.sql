@@ -673,6 +673,38 @@ VALUES
      'PRICE','ZPPC_BO / ZPPC_FA','ConditionType + area vendite + ShipToParty / Customer + Material',
      'altri file ZPPC (prezzo e scaglioni)','Warning','CROSS_TABLE',TRUE,NOW()),
 
+    ('CK560','Ordini di vendita: ordini, posizioni, prezzi, schedulazioni e partner devono essere completi e collegati tra loro',
+     'SO','S_VBAK + S_VBAP + S_VBAP_COND + S_VBEP + S_VBPA','VBELN(k/*) + POSNR(k)',
+     NULL,'Error','CROSS_TABLE',TRUE,NOW()),
+
+    ('CK561','Ordini di vendita: committente, destinatario merci, destinatario fattura e pagatore devono avere un BP in SAP',
+     'SO','S_VBPA','KUNNR(k/*)',
+     'SAP_EXPORT_BUT000 (BU_SORT2)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK562','Ordini di vendita: il vettore deve avere un BP in SAP',
+     'SO','S_VBPA','KUNNR(k/*) con PARVW(k/*) = SP',
+     'SAP_EXPORT_BUT000 (BU_SORT1)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK563','Ordini di vendita: il materiale deve essere già migrato in SAP nella divisione della posizione',
+     'SO','S_VBAP','MATNR(*) + WERKS',
+     'SAP_EXPORT_MARC (MATNR + WERKS)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK564','Ordini di vendita: il materiale deve avere in SAP l''area vendite dell''ordine',
+     'SO','S_VBAP','MATNR(*) + VKORG(*) + VTWEG(*)',
+     'SAP_EXPORT_MVKE (MATNR + VKORG + VTWEG)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK565','Ordini di vendita: il materiale non deve essere obsoleto (stato 07) o incompleto (stato 08) nell''area vendite dell''ordine',
+     'SO','S_VBAP','MATNR(*) + VKORG(*) + VTWEG(*)',
+     'SAP_EXPORT_MVKE (VMSTA)','Error','CROSS_SOURCE',TRUE,NOW()),
+
+    ('CK566','Ordini di vendita: la data di consegna deve essere una data valida e non già passata',
+     'SO','S_VBEP','ETDAT',
+     NULL,'Warning','EXISTENCE',TRUE,NOW()),
+
+    ('CK567','Ordini di vendita: prezzo e quantità devono essere numerici e maggiori di zero',
+     'SO','S_VBAP_COND + S_VBEP','KBETR / WMENG(*)',
+     NULL,'Error','EXISTENCE',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -741,6 +773,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK5
 --   CK554 cliente senza BP, CK555 materiale non in SAP, CK556 area vendite non aperta e CK557 prezzo
 --   non maggiore di zero dei prezzi cliente ZPPC (prd.export_prezzi_cliente_zip): default attivato.
 --   CK558 scaglioni ZPPC con prezzo zero (esclusa solo la riga dello scaglione): default attivato.
+--   CK560-CK565 e CK567 ordini di vendita (prd.export_ordini_vendita_zip): CK561 esclude l'ordine intero,
+--   CK562 solo la riga del vettore, gli altri la posizione (o l'ordine senza posizioni): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -751,7 +785,8 @@ SET exclude_supported = check_id IN (
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK527', 'CK528', 'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK537', 'CK016', 'CK505',
         'CK406', 'CK428', 'CK538', 'CK226', 'CK539', 'CK541', 'CK542', 'CK543', 'CK544', 'CK548',
-        'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558'),
+        'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
+        'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -761,4 +796,5 @@ SET exclude_supported = check_id IN (
         'CK518', 'CK519', 'CK422', 'CK423', 'CK424', 'CK425', 'CK426', 'CK421',
         'CK531', 'CK532', 'CK533', 'CK534', 'CK535', 'CK406', 'CK428', 'CK538', 'CK226', 'CK539',
         'CK541', 'CK542', 'CK543', 'CK544', 'CK548', 'CK549', 'CK550', 'CK551', 'CK552',
-        'CK554', 'CK555', 'CK556', 'CK557', 'CK558');
+        'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
+        'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567');

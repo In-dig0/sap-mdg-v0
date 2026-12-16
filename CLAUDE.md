@@ -212,3 +212,10 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   attiva di default; CK558 (scaglione con prezzo zero; Warning, esclusione attiva di default che toglie solo la riga
   dello scaglione); CK559 (stessa condizione con prezzo o scaglioni diversi tra Bologna e Faenza; Warning, senza
   esclusione); export `prd.export_prezzi_cliente_zip` con `Customer` e `ShipToParty` trascodificati nel BP SAP.
+- Ordini di vendita aperti (`DM25_SD-OrdVen.zip`: `S_VBAK`, `S_VBAP`, `S_VBAP_COND`, `S_VBEP`, `S_VBPA`; le righe di
+  `S_VBPA` hanno un separatore finale in più, tolto in ingestione, `TRAILING_SEPARATOR_TABLES`): controlli CK560
+  (completezza tra le tabelle), CK561 (partner con un BP in BUT000 per `BU_SORT2`; esclude l'ordine intero), CK562
+  (vettore `SP` con un BP per `BU_SORT1`; esclude solo la riga SP), CK563 (materiale in MARC nella divisione), CK564
+  (area vendite in MVKE), CK565 (stato 07/08, `VMSTA` di MVKE), CK567 (prezzo e quantità maggiori di zero), tutti Error con esclusione
+  dall'output attiva di default (della posizione, o dell'ordine se non ne restano); CK566 (data di consegna passata)
+  solo Warning. Export `prd.export_ordini_vendita_zip` (ZIP) con `KUNNR` trascodificato nel BP SAP.
