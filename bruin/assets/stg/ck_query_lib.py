@@ -786,14 +786,15 @@ WHERE x.valida AND ({where})"""
 
 
 # ---------------------------------------------------------------------------
-# Giacenze fisiche per ubicazione (DM22_STOCK-FISICO.zip): un CSV per plant. Controlli CK573-CK575,
+# Giacenze fisiche per ubicazione (DM22_STOCK-FISICO.zip): un CSV per plant. Controlli CK573-CK575 e CK580,
 # export prd.export_stock_fisico_zip. object_key = MATNR/LGPLA/BATCH. I campi dell'ERP sono riempiti
 # con spazi fino a lunghezza fissa: i confronti sono senza spazi.
 # ---------------------------------------------------------------------------
 # Tabella raw -> (numero magazzino EWM LGNUM, divisione WERKS): Sala Bolognese e Faenza
 STOCK_TABLES = {"UBICAZIONI-B": ("SB01", "IT11"), "UBICAZIONI-F": ("FA01", "IT12")}
 # Controllo -> tabella ref necessaria
-STOCK_CHECKS = {"CK573": "SAP_EXPORT_LAGP", "CK574": "SAP_EXPORT_MARC", "CK575": "SAP_EXPORT_MARC"}
+STOCK_CHECKS = {"CK573": "SAP_EXPORT_LAGP", "CK574": "SAP_EXPORT_MARC", "CK575": "SAP_EXPORT_MARC",
+                "CK580": "SAP_EXPORT_MARC"}
 
 
 def stock_tables(cur) -> list:
@@ -803,7 +804,8 @@ def stock_tables(cur) -> list:
 def stock_rows_sql(cur, table: str) -> str:
     """
     Una riga per riga del file, colonne: rid (ctid in raw), _source, object_key, e per ogni controllo di
-    STOCK_CHECKS il messaggio di errore (ck573, ck574, ck575; NULL = Ok o tabella ref non caricata).
+    STOCK_CHECKS il messaggio di errore (ck573, ck574, ck575, ck580; NULL = Ok o tabella ref non caricata).
+    CK574 non segnala i materiali assenti in MARC, già in CK580.
     """
     lgnum, werks = STOCK_TABLES[table]
     lagp = table_exists(cur, "ref", "SAP_EXPORT_LAGP")
@@ -824,18 +826,17 @@ SELECT * FROM (
            CASE WHEN {lagp} AND lagp.lgpla IS NULL
                 THEN 'Ubicazione [' || b.lgpla || '] non presente in SAP nel magazzino {lgnum} (SAP_EXPORT_LAGP)'
            END AS ck573,
-           CASE WHEN NOT {marc} OR b.batch = '' THEN NULL
-                WHEN marc.matnr IS NULL
-                THEN 'Partita [' || b.batch || '] indicata, ma il materiale [' || b.matnr
-                     || '] non è presente in SAP nella divisione {werks} (SAP_EXPORT_MARC)'
-                WHEN NOT COALESCE(marc.a_partita, FALSE)
+           CASE WHEN b.batch <> '' AND marc.matnr IS NOT NULL AND NOT COALESCE(marc.a_partita, FALSE)
                 THEN 'Partita [' || b.batch || '] indicata, ma il materiale [' || b.matnr
                      || '] non è gestito a partita nella divisione {werks} (SAP_EXPORT_MARC.XCHPF)'
            END AS ck574,
            CASE WHEN b.batch = '' AND marc.a_partita
                 THEN 'Partita vuota, ma il materiale [' || b.matnr
                      || '] è gestito a partita nella divisione {werks} (SAP_EXPORT_MARC.XCHPF)'
-           END AS ck575
+           END AS ck575,
+           CASE WHEN {marc} AND marc.matnr IS NULL
+                THEN 'Materiale [' || b.matnr || '] divisione [{werks}] non presente in SAP (SAP_EXPORT_MARC)'
+           END AS ck580
     FROM b
     LEFT JOIN lagp ON lagp.lgpla = b.lgpla
     LEFT JOIN marc ON marc.matnr = b.matnr

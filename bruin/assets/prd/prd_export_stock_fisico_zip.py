@@ -7,7 +7,7 @@ description: >
   gli spazi iniziali e finali dei valori.
   Le righe che non superano un controllo con il flag "Escludi dall'output" attivo non sono esportate e vanno
   in discarded/<CSV>_discarded.xlsx con tutti i motivi: CK573 ubicazione non in SAP, CK574 partita indicata per un
-  materiale non gestito a partita, CK575 partita mancante. I controlli e l'export usano la stessa query
+  materiale non gestito a partita, CK575 partita mancante, CK580 materiale non in SAP. I controlli e l'export usano la stessa query
   (ck_query_lib.stock_rows_sql).
   Output: out_source_mdg/DM22_STOCK-FISICO_MDGOUT_<YYYYMMDD_HHMI>.zip
 depends:

@@ -7,7 +7,7 @@ depends:
 description: >
   CK574 — CROSS_SOURCE: Giacenze fisiche (DM22_STOCK-FISICO): se BATCH è valorizzato il materiale deve essere
   gestito a partita (XCHPF = X di ref.SAP_EXPORT_MARC) nella divisione del plant: IT11 per UBICAZIONI-B,
-  IT12 per UBICAZIONI-F. Errore anche se il materiale non è in MARC per quella divisione.
+  IT12 per UBICAZIONI-F. I materiali assenti in MARC sono in CK580.
   Un esito per riga; object_key = MATNR/LGPLA/BATCH. Saltato se i file o SAP_EXPORT_MARC mancano.
   Esclusione dall'output (prd.export_stock_fisico_zip) con il flag "Escludi dall'output", attivo di default.
 @bruin """
