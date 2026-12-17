@@ -12,7 +12,8 @@ description: >
   (TABLE_PREFIX; l'export dei fornitori riscrive il nome SAP nello ZIP).
   I CSV dei contratti (DM14_CONTRATTI*.zip) hanno gli stessi nomi di quelli degli ordini di
   acquisto (S_EKKO, S_EKPO, ...) ma una struttura diversa: sono caricati in tabelle proprie
-  con il suffisso #CONTRATTI (ZIP_TABLE_SUFFIX), es. raw."S_EKKO#CONTRATTI".
+  con il suffisso #CONTRATTI (ZIP_TABLE_SUFFIX), es. raw."S_EKKO#CONTRATTI". Lo stesso per le
+  giacenze logiche (DM23-STOCK-LOGICO.zip: S_MARA e S_MARD come i materiali), suffisso #LOGICO.
   Nomi colonne = intestazioni originali invariate (virgolette doppie).
   Colonne con (k) nel suffisso → UNIQUE INDEX sulla tabella.
   Duplicati su chiave: scartati e loggati prima dell'insert.
@@ -73,7 +74,8 @@ TABLE_PREFIX = {"S_SUPPL_BANK#": "S_SUPP_BANK#"}
 # ZIP i cui CSV hanno gli stessi nomi di quelli di un altro flusso con struttura diversa:
 # inizio del nome ZIP -> suffisso aggiunto al nome tabella (es. S_EKKO -> S_EKKO#CONTRATTI,
 # per non mescolare i contratti con gli ordini di acquisto di DM27_MM-OrdAcq)
-ZIP_TABLE_SUFFIX = {"DM14_CONTRATTI": "#CONTRATTI"}
+# e S_MARA / S_MARD -> #LOGICO per le giacenze logiche, per non mescolarle con i materiali di DM03A
+ZIP_TABLE_SUFFIX = {"DM14_CONTRATTI": "#CONTRATTI", "DM23-STOCK-LOGICO": "#LOGICO"}
 
 # Tabelle il cui CSV ha nelle righe un ";" finale in più rispetto all'intestazione (difetto
 # dell'estrazione ERP): il campo in eccesso è tolto, solo se vuoto, altrimenti la riga è scartata

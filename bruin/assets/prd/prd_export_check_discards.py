@@ -77,6 +77,10 @@ depends:
   - stg.ck573_stock_ubicazione_in_sap
   - stg.ck574_stock_partita_non_gestita
   - stg.ck575_stock_partita_mancante
+  - stg.ck576_stock_logico_materiale_in_marc
+  - stg.ck577_stock_logico_partita_non_gestita
+  - stg.ck578_stock_logico_fornitore_in_sap
+  - stg.ck579_stock_logico_partita_mancante
 @bruin """
 
 import os

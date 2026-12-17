@@ -694,8 +694,30 @@ def ppc_who(alias: str = "x") -> str:
 ORIGIN_TABLE = "ORIGINE_MERCI_2026_2027_ENTRATE_2025"
 ORIGIN_REQUIRED = [("raw", ORIGIN_TABLE), ("ref", "SAP_EXPORT_EINA"), ("ref", "SAP_EXPORT_BUT000"),
                    ("ref", "SAP_EXPORT_T005S")]
-ORIGIN_CLI_SUPPLIER = "S_SUPPL_GEN#AddDatiGenerali"
 ORIGIN_MONTHS = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
+
+
+CLI_SUPPLIER_TABLE = "S_SUPPL_GEN#AddDatiGenerali"   # fornitori 05a: in SAP sono il BP del cliente
+
+
+def supplier_bp_sql(cur) -> str:
+    """
+    Codici fornitore del vecchio ERP e BP SAP (code, partner; una riga per BP): BU_SORT1 di BUT000 (gruppi ZBP
+    e ZIC) o, per i fornitori 05a, REF_KUNNR tramite BU_SORT2. Stessa regola di get_lifnr_map degli info record.
+    """
+    groups = """TRIM(b."BU_GROUP") IN ('ZBP', 'ZIC')"""
+    via_customer = ""
+    if table_exists(cur, "raw", CLI_SUPPLIER_TABLE):
+        via_customer = f"""
+        UNION
+        SELECT TRIM(a."LIFNR(k/*)"), TRIM(b."PARTNER")
+        FROM raw.{q(CLI_SUPPLIER_TABLE)} a
+        JOIN ref."SAP_EXPORT_BUT000" b ON TRIM(b."BU_SORT2") = TRIM(a."REF_KUNNR")
+        WHERE {groups} AND COALESCE(TRIM(a."REF_KUNNR"), '') <> ''"""
+    return f"""
+        SELECT TRIM(b."BU_SORT1") AS code, TRIM(b."PARTNER") AS partner
+        FROM ref."SAP_EXPORT_BUT000" b
+        WHERE {groups} AND COALESCE(TRIM(b."BU_SORT1"), '') <> ''{via_customer}"""
 
 
 def origin_rows_sql(cur) -> str:
@@ -709,15 +731,6 @@ def origin_rows_sql(cur) -> str:
     BP del fornitore come negli info record: BU_SORT1 (gruppi ZBP e ZIC) o, per i fornitori 05a,
     REF_KUNNR tramite BU_SORT2. Con più BP vale quello che ha l'info record del materiale.
     """
-    groups = """TRIM(b."BU_GROUP") IN ('ZBP', 'ZIC')"""
-    via_customer = ""
-    if table_exists(cur, "raw", ORIGIN_CLI_SUPPLIER):
-        via_customer = f"""
-            UNION
-            SELECT TRIM(a."LIFNR(k/*)"), LTRIM(TRIM(b."PARTNER"), '0')
-            FROM raw.{q(ORIGIN_CLI_SUPPLIER)} a
-            JOIN ref."SAP_EXPORT_BUT000" b ON TRIM(b."BU_SORT2") = TRIM(a."REF_KUNNR")
-            WHERE {groups} AND COALESCE(TRIM(a."REF_KUNNR"), '') <> ''"""
     months = ", ".join(f"'{m}'" for m in ORIGIN_MONTHS)
     return f"""
 WITH base AS (
@@ -736,9 +749,7 @@ WITH base AS (
      dt AS (SELECT rid, MAKE_DATE(aa, mm, 1) + (gg - 1) AS data_ok FROM d
             WHERE mm IS NOT NULL AND gg >= 1
               AND EXTRACT(MONTH FROM MAKE_DATE(aa, mm, 1) + (gg - 1)) = mm),
-     sup AS (SELECT TRIM(b."BU_SORT1") AS code, LTRIM(TRIM(b."PARTNER"), '0') AS bp
-             FROM ref."SAP_EXPORT_BUT000" b
-             WHERE {groups} AND COALESCE(TRIM(b."BU_SORT1"), '') <> ''{via_customer}),
+     sup AS (SELECT code, LTRIM(partner, '0') AS bp FROM ({supplier_bp_sql(cur)}) p),
      sup1 AS (SELECT code, MIN(bp) AS bp FROM sup GROUP BY 1),
      eina AS (SELECT TRIM("INFNR") AS infnr, TRIM("LIFNR") AS lifnr, TRIM("MATNR") AS matnr
               FROM ref."SAP_EXPORT_EINA"
@@ -836,3 +847,71 @@ def stock_check_sql(cur, check_id: str) -> str | None:
     return "\nUNION ALL".join(f"""
 SELECT '{t}', x.object_key, x.{check_id.lower()}, x."_source" FROM ({stock_rows_sql(cur, t)}) x"""
                               for t in stock_tables(cur)) or None
+
+
+# ---------------------------------------------------------------------------
+# Giacenze logiche (DM23-STOCK-LOGICO.zip): testate S_MARA e posizioni S_MARD dei documenti di ripresa dati.
+# I CSV hanno gli stessi nomi di quelli dei materiali (DM03A): in raw hanno il suffisso #LOGICO
+# (ingest_zip_to_raw.ZIP_TABLE_SUFFIX). Controlli CK576-CK579, export prd.export_stock_logico_zip.
+# object_key = MBLNR/POSNR.
+# ---------------------------------------------------------------------------
+LOGIC_HEADER, LOGIC_ITEM = "S_MARA#LOGICO", "S_MARD#LOGICO"
+# Controllo -> tabella ref necessaria
+LOGIC_CHECKS = {"CK576": "SAP_EXPORT_MARC", "CK577": "SAP_EXPORT_MARC", "CK578": "SAP_EXPORT_BUT000",
+                "CK579": "SAP_EXPORT_MARC"}
+
+
+def logic_rows_sql(cur) -> str:
+    """
+    Una riga per posizione, colonne: rid (ctid in raw), _source, object_key, mblnr, bp (BP SAP del fornitore, NULL
+    se vuoto, assente o ambiguo) e per ogni controllo di LOGIC_CHECKS il messaggio di errore (ck576 ... ck579;
+    NULL = Ok o tabella ref non caricata). CK577 non segnala i materiali assenti in MARC, già in CK576.
+    """
+    marc = table_exists(cur, "ref", "SAP_EXPORT_MARC")
+    but000 = table_exists(cur, "ref", "SAP_EXPORT_BUT000")
+    marc_sql = ("""SELECT TRIM("MATNR") AS matnr, TRIM("WERKS") AS werks, BOOL_OR(TRIM("XCHPF") = 'X') AS a_partita
+                   FROM ref."SAP_EXPORT_MARC" GROUP BY 1, 2""" if marc
+                else "SELECT NULL::text AS matnr, NULL::text AS werks, FALSE AS a_partita WHERE FALSE")
+    sup_sql = (f"SELECT code, MIN(partner) AS bp, COUNT(DISTINCT partner) AS n FROM ({supplier_bp_sql(cur)}) p GROUP BY 1"
+               if but000 else "SELECT NULL::text AS code, NULL::text AS bp, 0 AS n WHERE FALSE")
+    return f"""
+SELECT * FROM (
+    WITH marc AS ({marc_sql}),
+         sup AS ({sup_sql}),
+         b AS (SELECT r.ctid AS rid, r."_source", COALESCE(TRIM(r."MBLNR(k/*)"), '') AS mblnr,
+                      COALESCE(TRIM(r."POSNR(k/*)"), '') AS posnr, COALESCE(TRIM(r."MATNR(*)"), '') AS matnr,
+                      COALESCE(TRIM(r."WERKS(*)"), '') AS werks, COALESCE(TRIM(r."CHARG"), '') AS charg,
+                      COALESCE(TRIM(r."LIFNR"), '') AS lifnr
+               FROM raw.{q(LOGIC_ITEM)} r)
+    SELECT b.rid, b."_source", b.mblnr || '/' || b.posnr AS object_key, b.mblnr,
+           CASE WHEN sup.n = 1 THEN sup.bp END AS bp,
+           CASE WHEN {marc} AND marc.matnr IS NULL
+                THEN 'Materiale [' || b.matnr || '] divisione [' || b.werks || '] non presente in SAP (SAP_EXPORT_MARC)'
+           END AS ck576,
+           CASE WHEN b.charg <> '' AND marc.matnr IS NOT NULL AND NOT COALESCE(marc.a_partita, FALSE)
+                THEN 'Partita [' || b.charg || '] indicata, ma il materiale [' || b.matnr
+                     || '] non è gestito a partita nella divisione [' || b.werks || '] (SAP_EXPORT_MARC.XCHPF)'
+           END AS ck577,
+           CASE WHEN NOT {but000} OR b.lifnr = '' THEN NULL
+                WHEN sup.code IS NULL THEN 'Fornitore [' || b.lifnr
+                     || '] senza codice SAP (BP ZBP o ZIC) in SAP_EXPORT_BUT000'
+                WHEN sup.n > 1 THEN 'Fornitore [' || b.lifnr || '] associato a ' || sup.n
+                     || ' BP SAP in SAP_EXPORT_BUT000'
+           END AS ck578,
+           CASE WHEN b.charg = '' AND marc.a_partita
+                THEN 'Partita vuota, ma il materiale [' || b.matnr
+                     || '] è gestito a partita nella divisione [' || b.werks || '] (SAP_EXPORT_MARC.XCHPF)'
+           END AS ck579
+    FROM b
+    LEFT JOIN marc ON marc.matnr = b.matnr AND marc.werks = b.werks
+    LEFT JOIN sup ON sup.code = b.lifnr
+) s"""
+
+
+def logic_check_sql(cur, check_id: str) -> str:
+    """Query di un controllo di LOGIC_CHECKS; per CK578 solo le posizioni con un fornitore."""
+    ok = "'Fornitore trascodificato nel BP SAP ' || x.bp" if check_id == "CK578" else "NULL"
+    where = f"WHERE x.bp IS NOT NULL OR x.{check_id.lower()} IS NOT NULL" if check_id == "CK578" else ""
+    return f"""
+SELECT '{LOGIC_ITEM}', x.object_key, x.{check_id.lower()}, x."_source", {ok}
+FROM ({logic_rows_sql(cur)}) x {where}"""

@@ -34,6 +34,7 @@ depends:
   - prd.export_ordini_acquisto_zip
   - prd.export_ordini_vendita_zip
   - prd.export_stock_fisico_zip
+  - prd.export_stock_logico_zip
   - prd.export_contratti_zip
   - prd.export_clasmat_zip
   - prd.export_clasmat_ibp_zip
@@ -60,6 +61,7 @@ from prd_export_clienti_zip import PRD_CSV_NAME as PRD_CSV_NAME_CLIENTI
 from prd_export_dest_merci_zip import PRD_CSV_NAME as PRD_CSV_NAME_DM
 from prd_export_suppliers_zip import CSV_NAME as CSV_NAME_FORNITORI
 from prd_export_contratti_zip import ZIP_PREFIX as CONTRATTI_ZIP, TABLE_SUFFIX as CONTRATTI_SUFFIX
+from prd_export_stock_logico_zip import ZIP_PREFIX as LOGICO_ZIP, TABLE_SUFFIX as LOGICO_SUFFIX
 from prd_export_clasmat_ibp_zip import ZIP_STEM as CLASMAT_IBP_ZIP
 from prd_output_lib import zip_stem
 from prd_export_sconti_zspg_zspp_zip import output_name
@@ -284,6 +286,8 @@ def main():
             csv_rows = count_csv_rows(zf_path)
             if zf_name.startswith(CONTRATTI_ZIP):   # CSV dei contratti -> raw."<nome>#CONTRATTI"
                 csv_rows = {t + CONTRATTI_SUFFIX: n for t, n in csv_rows.items()}
+            elif zf_name.startswith(LOGICO_ZIP):   # CSV delle giacenze logiche -> raw."<nome>#LOGICO"
+                csv_rows = {t + LOGICO_SUFFIX: n for t, n in csv_rows.items()}
             for table, n in csv_rows.items():
                 if table in zip_counts:
                     # Tabella presente in più ZIP (es. stessa tabella su sorgenti diverse)

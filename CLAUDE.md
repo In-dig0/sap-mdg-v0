@@ -25,7 +25,7 @@ Cartelle del datalake (volumi Docker, montate in Bruin sotto `/project/datalake/
 
 | Cartella           | Contenuto                                                         | Caricata da / in                  |
 |--------------------|-------------------------------------------------------------------|-----------------------------------|
-| `in_source_pprod`  | ZIP/CSV estratti dall'ERP attuale (quello sostituito da S/4HANA); include il semaforo `DATASET_READY.txt` | `ingest_zip_to_raw` → `raw` (i CSV di `DM14_CONTRATTI` in tabelle `<nome>#CONTRATTI`, per non mescolarli con gli ordini DM27) |
+| `in_source_pprod`  | ZIP/CSV estratti dall'ERP attuale (quello sostituito da S/4HANA); include il semaforo `DATASET_READY.txt` | `ingest_zip_to_raw` → `raw` (i CSV di `DM14_CONTRATTI` in tabelle `<nome>#CONTRATTI`, per non mescolarli con gli ordini DM27; quelli di `DM23-STOCK-LOGICO` in `<nome>#LOGICO`, per non mescolarli con i materiali DM03A) |
 | `in_source_sap`    | Tabelle di controllo SAP in XLSX                                  | `ingest_xlsx_to_ref` → `ref`      |
 | `in_source_others` | Altri file XLSX di supporto                                       | `ingest_others_to_stg` → `stg`    |
 | `in_source_template` | Modelli di importazione SAP in XLSX (`Modello_ZPLT.xlsx`, `Modello_ZSPT.xlsx`, `Modello_ZSPG.xlsx`, `Modello_ZSPP.xlsx`, `Modello_ZPPC.xlsx`), comuni a tutti gli ambienti (un modello in `<AMBIENTE>/` ha la precedenza; `mdg_env.template_file`) | compilati da `prd_sap_template_lib.py` |
@@ -233,3 +233,9 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   partita, `XCHPF` di MARC), CK575 (`BATCH` obbligatorio per i materiali gestiti a partita), categoria `STK`, Error con
   esclusione dall'output attiva di default. Export `prd.export_stock_fisico_zip` (ZIP con gli stessi CSV, valori senza
   spazi iniziali e finali). Le date non valide di `SAP_EXPORT_LAGP.xlsx` sono lette come testo (`ingest_xlsx_to_ref`).
+- Giacenze logiche (`DM23-STOCK-LOGICO.zip`: testate `S_MARA` e posizioni `S_MARD`, stessi nomi dei materiali DM03A, quindi in
+  raw `S_MARA#LOGICO` e `S_MARD#LOGICO`; `ck_query_lib.logic_rows_sql`): controlli CK576 (materiale e divisione in MARC), CK577
+  (`CHARG` indicato solo per i materiali gestiti a partita), CK578 (`LIFNR` con un solo BP, `BU_SORT1` come gli info record),
+  CK579 (`CHARG` obbligatorio per i materiali gestiti a partita), categoria `STK`, Error con esclusione dall'output attiva di
+  default. Export `prd.export_stock_logico_zip` (ZIP) con `LIFNR` trascodificato nel BP SAP; la testata è esclusa se non le
+  restano posizioni.
