@@ -9,7 +9,7 @@ description: >
       (con l'opzione del run "Codice BP originale" LIFNR resta COD_FORN); EINA-MATNR: CODMAT;
     - EINA-RUECK: ZC se ORIGINE_UE = YES (o SI) o NO e VERIFICA_DDT è vuoto, altrimenti ZB;
     - EINA-URZTP: fisso 1; EINA-URZNR: Y se YES, N se NO, vuoto se DDT;
-    - EINA-URZDT: SCADENZA_VALIDITA' come data;
+    - EINA-URZDT: SCADENZA_VALIDITA' come testo nel formato gg.mm.aaaa (es. 31.12.2027);
     - EINA-URZLA, EINA-URZZT: PAESE_DI_ORIGNE se è un codice paese SAP (SAP_EXPORT_T005S), altrimenti vuoto.
   Escluse (discarded/ORIGINE_MERCI_2026_2027_ENTRATE_2025_discarded.xlsx): righe con ORIGINE_UE diverso da YES, SI, NO,
   DDT; fornitore senza BP (CK568), materiale (CK569) o coppia (CK570) senza info record in SAP; righe
@@ -47,7 +47,7 @@ OUTPUT_STEM = "MASS_Integrazione_EINA"
 OUTPUT_NAME = f"{OUTPUT_STEM}.xlsx"   # nome base: in uscita con il suffisso _MDGOUT_ del run
 HEADER = ["EINA-INFNR", "EINA-LIFNR", "EINA-MATNR", "EINA-RUECK", "EINA-URZTP", "EINA-URZNR", "EINA-URZDT",
           "EINA-URZLA", "EINA-URZZT"]
-DATE_FORMAT = "[$-410]d\\-mmm\\-yy;@"   # formato data del foglio di caricamento (es. 31-dic-27)
+DATE_FORMAT = "%d.%m.%Y"   # EINA-URZDT, scritta come testo (es. 31.12.2027)
 URZNR = {"YES": "Y", "NO": "N"}
 AUDIT_COLS = {"_source", "_loaded_at"}
 
@@ -81,7 +81,8 @@ def output_row(row: dict, legacy_codes: bool) -> list:
     declared = row["origine"] in URZNR
     return [row["infnr"], row["cod_forn"] if legacy_codes else row["lifnr"], row["codmat"],
             "ZC" if declared and not row["verifica"] else "ZB",
-            "1", URZNR.get(row["origine"], ""), row["data_ok"], country, country]
+            "1", URZNR.get(row["origine"], ""),
+            row["data_ok"].strftime(DATE_FORMAT) if row["data_ok"] else "", country, country]
 
 
 def write_output(rows: list) -> str:
@@ -91,14 +92,14 @@ def write_output(rows: list) -> str:
         ws.column_dimensions["ABCDEFGHI"[i]].width = 18
     ws.freeze_panes = "A2"
 
-    def cell(value, number_format="@"):
+    def cell(value):
         c = WriteOnlyCell(ws, value=value if value != "" else None)
-        c.number_format = number_format
+        c.number_format = "@"   # testo: i codici mantengono gli zeri iniziali
         return c
 
     ws.append([cell(h) for h in HEADER])
     for row in rows:
-        ws.append([cell(v, DATE_FORMAT if h == "EINA-URZDT" else "@") for h, v in zip(HEADER, row)])
+        ws.append([cell(v) for v in row])
     path = excel_output_path(OUTPUT_NAME)
     wb.save(path)
     return path
