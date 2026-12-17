@@ -41,6 +41,7 @@ CATEGORY_LABELS = {
     "PO":      "Ordini di acquisto",
     "SO":      "Ordini di vendita",
     "CONTR":   "Contratti di acquisto",
+    "STK":     "Giacenze",
 }
 
 # ---------------------------------------------------------------------------

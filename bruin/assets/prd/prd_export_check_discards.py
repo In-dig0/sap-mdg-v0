@@ -74,6 +74,9 @@ depends:
   - stg.ck568_origine_fornitore_in_sap
   - stg.ck569_origine_materiale_in_eina
   - stg.ck570_origine_coppia_in_eina
+  - stg.ck573_stock_ubicazione_in_sap
+  - stg.ck574_stock_partita_non_gestita
+  - stg.ck575_stock_partita_mancante
 @bruin """
 
 import os

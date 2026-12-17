@@ -227,3 +227,9 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   esclusione attiva di default (anche a flag spento la riga resta fuori: manca l'info record); CK571 (paese non in
   `SAP_EXPORT_T005S` o scadenza non valida: campo vuoto) e CK572 (riga ripetuta, precedenza YES, NO, DDT) solo Warning.
   Controlli ed export usano la stessa query (`ck_query_lib.origin_rows_sql`).
+- Giacenze fisiche (`DM22_STOCK-FISICO.zip`: `UBICAZIONI-B` = Sala Bolognese, magazzino `SB01`, divisione IT11;
+  `UBICAZIONI-F` = Faenza, `FA01`, IT12; `ck_query_lib.STOCK_TABLES`; campi riempiti con spazi): controlli CK573
+  (ubicazione `LGPLA` in `SAP_EXPORT_LAGP` con `LGNUM` + `LGPLA`), CK574 (`BATCH` indicato solo per i materiali gestiti a
+  partita, `XCHPF` di MARC), CK575 (`BATCH` obbligatorio per i materiali gestiti a partita), categoria `STK`, Error con
+  esclusione dall'output attiva di default. Export `prd.export_stock_fisico_zip` (ZIP con gli stessi CSV, valori senza
+  spazi iniziali e finali). Le date non valide di `SAP_EXPORT_LAGP.xlsx` sono lette come testo (`ingest_xlsx_to_ref`).

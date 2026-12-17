@@ -28,7 +28,8 @@ description: >
   out_source_mdg/discarded/ingestione_scarti.xlsx (ZIP, CSV, TABELLA, RIGA, CHIAVE, MOTIVO, CONTENUTO),
   riscritto a ogni run (rimosso se non ci sono scarti).
   Colonne audit: _source TEXT, _loaded_at TIMESTAMPTZ.
-  Strategia: DELETE selettivo per _source + INSERT.
+  Strategia: DELETE selettivo per _source + INSERT. Le tabelle RECREATE_TABLES (giacenze fisiche) sono
+  ricreate se le colonne del file sono cambiate e non contengono righe di altri ZIP.
 @bruin """
 
 import os
@@ -77,6 +78,10 @@ ZIP_TABLE_SUFFIX = {"DM14_CONTRATTI": "#CONTRATTI"}
 # Tabelle il cui CSV ha nelle righe un ";" finale in più rispetto all'intestazione (difetto
 # dell'estrazione ERP): il campo in eccesso è tolto, solo se vuoto, altrimenti la riga è scartata
 TRAILING_SEPARATOR_TABLES = {"S_VBPA"}
+
+# Tabelle ricreate se vuote e con colonne diverse da quelle del file: una vecchia estrazione di
+# UBICAZIONI-F aveva altri nomi (MATNRS, LGPLAS, ...), che finirebbero nel CSV per SAP
+RECREATE_TABLES = {"UBICAZIONI-B", "UBICAZIONI-F"}
 
 # Colonne con il codice materiale da caricare senza spazi iniziali e finali (l'ERP
 # riempie il codice con spazi fino a 20 caratteri): tabella raw -> colonne
@@ -310,9 +315,27 @@ def read_csv_safe(raw_bytes: bytes, csv_filename: str, zip_name: str = "", table
 # DDL e gestione tabella
 # ---------------------------------------------------------------------------
 
+def drop_if_outdated(cur, schema: str, table: str, raw_cols: list, zip_name: str):
+    """Elimina la tabella se ha colonne diverse dal file e non contiene righe di altri ZIP."""
+    cur.execute("""
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = %s AND table_name = %s ORDER BY ordinal_position
+    """, (schema, table))
+    existing = [r[0] for r in cur.fetchall() if r[0] not in ("_source", "_loaded_at")]
+    if not existing or existing == raw_cols:
+        return
+    fqt = f'{schema}.{q(table)}'
+    cur.execute(f'SELECT EXISTS (SELECT 1 FROM {fqt} WHERE "_source" IS DISTINCT FROM %s)', (zip_name,))
+    if not cur.fetchone()[0]:
+        cur.execute(f"DROP TABLE {fqt}")
+        log.info(f"    Tabella {fqt} ricreata: colonne diverse da quelle del file")
+
+
 def ensure_table(cur, schema: str, table: str,
                  raw_cols: list, key_cols: list, zip_name: str):
     fqt = f'{schema}.{q(table)}'
+    if table in RECREATE_TABLES:
+        drop_if_outdated(cur, schema, table, raw_cols, zip_name)
 
     col_defs = ",\n    ".join(f"{q(c)} TEXT" for c in raw_cols)
     cur.execute(f"""

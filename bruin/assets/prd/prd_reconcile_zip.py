@@ -33,6 +33,7 @@ depends:
   - prd.export_custmat_zip
   - prd.export_ordini_acquisto_zip
   - prd.export_ordini_vendita_zip
+  - prd.export_stock_fisico_zip
   - prd.export_contratti_zip
   - prd.export_clasmat_zip
   - prd.export_clasmat_ibp_zip

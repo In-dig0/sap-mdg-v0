@@ -90,6 +90,9 @@ depends:
   - stg.ck570_origine_coppia_in_eina
   - stg.ck571_origine_paese_scadenza
   - stg.ck572_origine_riga_duplicata
+  - stg.ck573_stock_ubicazione_in_sap
+  - stg.ck574_stock_partita_non_gestita
+  - stg.ck575_stock_partita_mancante
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento
