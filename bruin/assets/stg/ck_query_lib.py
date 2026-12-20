@@ -916,3 +916,87 @@ def logic_check_sql(cur, check_id: str) -> str:
     return f"""
 SELECT '{LOGIC_ITEM}', x.object_key, x.{check_id.lower()}, x."_source", {ok}
 FROM ({logic_rows_sql(cur)}) x {where}"""
+
+
+# ---------------------------------------------------------------------------
+# Descrizioni dei materiali in altre lingue (stg.S_MAKT_STG, file S_MAKT_STG.xlsx in in_source_others,
+# ricaricato a ogni run): integrano S_MAKT dei materiali (DM03A) in prd.export_materiali_zip, solo per le
+# coppie materiale + lingua che l'ERP non ha. Controllo CK581 (descrizione oltre MAKT_MAX_LEN caratteri)
+# sulle descrizioni dell'ERP e su quelle aggiunte. object_key = MATNR/SPRAS. Confronti senza spazi.
+# ---------------------------------------------------------------------------
+MAKT_STG = "S_MAKT_STG"
+MAKT_MAX_LEN = 40          # lunghezza massima di MAKTX in SAP
+# Ruolo -> prefissi della colonna (le intestazioni hanno i marcatori (k/*) e (*))
+MAKT_ROLES = {"matnr": ("PRODUCT", "MATNR"), "spras": ("SPRAS",), "maktx": ("MAKTX",)}
+
+
+def makt_columns(cur, schema: str, table: str) -> dict | None:
+    """{ruolo: nome della colonna} di una tabella delle descrizioni; None se la tabella o una colonna manca."""
+    cur.execute("""SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = %s AND table_name = %s ORDER BY ordinal_position""", (schema, table))
+    cols = [r[0] for r in cur.fetchall()]
+    found = {role: next((c for c in cols if c.upper().startswith(prefixes)), None)
+             for role, prefixes in MAKT_ROLES.items()}
+    return found if cols and all(found.values()) else None
+
+
+def makt_stg_rows_sql(cur) -> str | None:
+    """
+    Una riga per riga di stg.S_MAKT_STG, colonne: rid (ctid), _source (file DM03A del materiale in raw.S_MARA,
+    NULL se assente), matnr, spras, maktx (senza spazi), scarto (motivo per cui la riga non può essere usata,
+    NULL = utilizzabile), in_erp (lingua già presente in raw.S_MAKT: la riga è ignorata), ck581 (messaggio
+    di CK581, solo per le righe utilizzabili e non in ERP). None se la tabella STG o raw.S_MARA mancano.
+    """
+    stg = makt_columns(cur, "stg", MAKT_STG)
+    if not stg or not table_exists(cur, "raw", "S_MARA"):
+        return None
+    erp = makt_columns(cur, "raw", "S_MAKT")
+    erp_sql = (f"""SELECT DISTINCT TRIM({q(erp["matnr"])}) AS matnr, TRIM({q(erp["spras"])}) AS spras
+                   FROM raw."S_MAKT" """ if erp else "SELECT NULL::text AS matnr, NULL::text AS spras WHERE FALSE")
+    return f"""
+SELECT * FROM (
+    WITH mara AS (SELECT TRIM("PRODUCT(k/*)") AS matnr, MIN("_source") AS src FROM raw."S_MARA" GROUP BY 1),
+         erp AS ({erp_sql}),
+         b AS (SELECT s.ctid AS rid, COALESCE(TRIM(s.{q(stg["matnr"])}), '') AS matnr,
+                      COALESCE(TRIM(s.{q(stg["spras"])}), '') AS spras,
+                      COALESCE(TRIM(s.{q(stg["maktx"])}), '') AS maktx,
+                      ROW_NUMBER() OVER (PARTITION BY TRIM(s.{q(stg["matnr"])}), TRIM(s.{q(stg["spras"])})
+                                         ORDER BY s.ctid) AS n
+               FROM stg.{q(MAKT_STG)} s),
+         c AS (SELECT b.*, mara.src,
+                      CASE WHEN b.matnr = '' THEN 'Codice materiale vuoto'
+                           WHEN b.spras !~ '^[A-Za-z0-9]{{1,2}}$' THEN 'Lingua non valida (codice di 1 o 2 caratteri)'
+                           WHEN b.maktx = '' THEN 'Descrizione vuota'
+                           WHEN mara.matnr IS NULL
+                               THEN 'Materiale non presente nei materiali dell''ERP (S_MARA di DM03A)'
+                           WHEN b.n > 1 THEN 'Riga ripetuta per materiale e lingua: vale la prima'
+                      END AS scarto,
+                      erp.matnr IS NOT NULL AS in_erp
+               FROM b LEFT JOIN mara ON mara.matnr = b.matnr
+               LEFT JOIN erp ON erp.matnr = b.matnr AND erp.spras = b.spras)
+    SELECT rid, src AS "_source", matnr, spras, maktx, scarto, in_erp,
+           CASE WHEN scarto IS NULL AND NOT in_erp AND LENGTH(maktx) > {MAKT_MAX_LEN}
+                THEN 'Descrizione di ' || LENGTH(maktx) || ' caratteri: in SAP al massimo {MAKT_MAX_LEN} (MAKTX)'
+           END AS ck581
+    FROM c
+) s"""
+
+
+def makt_check_sql(cur) -> str | None:
+    """CK581 sulle descrizioni dell'ERP (raw.S_MAKT) e su quelle aggiunte da S_MAKT_STG; None se nessuna tabella."""
+    parts = []
+    erp = makt_columns(cur, "raw", "S_MAKT")
+    if erp:
+        m, s, d = (q(erp[r]) for r in ("matnr", "spras", "maktx"))
+        parts.append(f"""
+SELECT 'S_MAKT', TRIM({m}) || '/' || TRIM({s}),
+       CASE WHEN LENGTH(TRIM({d})) > {MAKT_MAX_LEN}
+            THEN 'Descrizione di ' || LENGTH(TRIM({d})) || ' caratteri: in SAP al massimo {MAKT_MAX_LEN} (MAKTX)' END,
+       "_source"
+FROM raw."S_MAKT" """)
+    stg = makt_stg_rows_sql(cur)
+    if stg:
+        parts.append(f"""
+SELECT '{MAKT_STG}', x.matnr || '/' || x.spras, x.ck581, x."_source"
+FROM ({stg}) x WHERE x.scarto IS NULL AND NOT x.in_erp""")
+    return "\nUNION ALL".join(parts) or None

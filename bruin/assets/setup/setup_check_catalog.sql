@@ -757,6 +757,10 @@ VALUES
      'STK','UBICAZIONI-B + UBICAZIONI-F','MATNR',
      'SAP_EXPORT_MARC (MATNR + WERKS)','Error','CROSS_SOURCE',TRUE,NOW()),
 
+    ('CK581','Materiali: la descrizione non deve superare i 40 caratteri (limite SAP), anche quelle aggiunte da S_MAKT_STG',
+     'MAT','S_MAKT + S_MAKT_STG','MAKTX(*)',
+     NULL,'Error','FORMAT',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -833,6 +837,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK5
 --   e CK580 materiale non in SAP delle giacenze fisiche (prd.export_stock_fisico_zip): default attivato.
 --   CK576 materiale non in SAP, CK577 partita di un materiale non gestito a partita, CK578 fornitore senza BP e
 --   CK579 partita mancante delle giacenze logiche (prd.export_stock_logico_zip): default attivato.
+--   CK581 descrizione del materiale oltre 40 caratteri (prd.export_materiali_zip, esclusa solo la riga di
+--   S_MAKT): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -846,7 +852,7 @@ SET exclude_supported = check_id IN (
         'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
         'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
         'CK568', 'CK569', 'CK570', 'CK573', 'CK574', 'CK575',
-        'CK576', 'CK577', 'CK578', 'CK579', 'CK580'),
+        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -859,4 +865,4 @@ SET exclude_supported = check_id IN (
         'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
         'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
         'CK568', 'CK569', 'CK570', 'CK573', 'CK574', 'CK575',
-        'CK576', 'CK577', 'CK578', 'CK579', 'CK580');
+        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581');

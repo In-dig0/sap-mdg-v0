@@ -13,6 +13,8 @@ description: >
     - righe scritte dagli export nei file discarded/<tabella>_discarded.xlsx (orfani,
       partner senza riferimento, check con esclusione dall'output);
     - righe di BP già presenti in SAP, dai riepiloghi report/<nome ZIP>_gia_in_SAP.xlsx.
+  Le descrizioni dei materiali aggiunte da stg.S_MAKT_STG (report/<nome ZIP>_descrizioni_S_MAKT_STG.xlsx)
+  sono sommate al conteggio raw di S_MAKT.
   Scrive il report di quadratura in out_source_mdg/report/reconcile_report.xlsx e il riepilogo
   degli scarti del run in out_source_mdg/discarded/RIEPILOGO_SCARTI.xlsx (righe per file di
   scarto, controllo e motivo, compresi gli scarti dell'ingestione).
@@ -69,6 +71,7 @@ from ck_query_lib import COND_TABLES, COND_TYPES, ORIGIN_TABLE, PRICE_TABLES, DI
 from prd_sap_template_lib import count_condition_rows
 from prd_output_lib import EXCEL_DIR
 from prd_export_origine_inforecord_xlsx import OUTPUT_STEM as ORIGIN_XLSX, count_rows as count_origin_rows
+from prd_export_materiali_zip import ADDED_SUFFIX as DESCR_ADDED_SUFFIX, DESCR_TABLE, count_added as count_descr_added
 from prd_discard_lib import DISCARDED_DIR, REPORT_DIR, count_discarded, read_xlsx, write_xlsx
 
 # Tabelle prd con nome diverso dalla tabella raw corrispondente
@@ -161,6 +164,14 @@ def get_already_in_sap_exclusions() -> dict[str, int]:
             table = CSV_TO_RAW.get(row["TABELLA"], row["TABELLA"])
             excluded[table] = excluded.get(table, 0) + int(row["RIGHE"])
     return excluded
+
+
+def get_added_descriptions() -> int:
+    """Descrizioni dei materiali aggiunte da stg.S_MAKT_STG in S_MAKT.csv (report/<nome ZIP>_descrizioni_S_MAKT_STG.xlsx)."""
+    if not os.path.isdir(REPORT_DIR):
+        return 0
+    return sum(count_descr_added(os.path.join(REPORT_DIR, n)) for n in os.listdir(REPORT_DIR)
+               if n.endswith(DESCR_ADDED_SUFFIX))
 
 
 def count_csv_rows(zip_path: str) -> dict[str, int]:
@@ -262,6 +273,10 @@ def main():
         for table, n in get_already_in_sap_exclusions().items():
             excluded_counts[table] = excluded_counts.get(table, 0) + n
             log.info("  Esclusi di proposito: %s — %d righe di oggetti già in SAP", table, n)
+        n = get_added_descriptions()
+        if n:
+            excluded_counts[DESCR_TABLE] = excluded_counts.get(DESCR_TABLE, 0) - n
+            log.info("  Aggiunti: %s — %d descrizioni da stg.S_MAKT_STG", DESCR_TABLE, n)
 
         # ── 2. Conteggio CSV nei ZIP ─────────────────────────────────────────
         zip_counts: dict[str, int] = {}   # {table: nr_righe_nel_zip}

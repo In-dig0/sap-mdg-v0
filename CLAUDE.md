@@ -239,3 +239,9 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   CK579 (`CHARG` obbligatorio per i materiali gestiti a partita), categoria `STK`, Error con esclusione dall'output attiva di
   default. Export `prd.export_stock_logico_zip` (ZIP) con `LIFNR` trascodificato nel BP SAP; la testata è esclusa se non le
   restano posizioni.
+- Descrizioni dei materiali in altre lingue (`S_MAKT_STG.xlsx` in `in_source_others`, ricaricato a ogni run,
+  colonne `PRODUCT(k/*)`, `SPRAS(k/*)`, `MAKTX(*)`; `ck_query_lib.makt_stg_rows_sql`): `prd.export_materiali_zip` le aggiunge
+  a `S_MAKT.csv` per i materiali di `S_MARA` (DM03A) e le lingue che l'ERP non ha (se c'è già vale l'ERP), con le esclusioni
+  delle altre righe (già in SAP, CK016). Le righe senza materiale, con lingua non valida o ripetute vanno in
+  `discarded/S_MAKT_STG_discarded.xlsx`; le aggiunte in `report/<ZIP>_descrizioni_S_MAKT_STG.xlsx` (lette dalla quadratura).
+  Controllo CK581 (descrizione oltre 40 caratteri, ERP e STG), Error con esclusione dall'output attiva di default (solo la riga).
