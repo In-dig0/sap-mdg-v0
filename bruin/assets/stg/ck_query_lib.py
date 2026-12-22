@@ -1000,3 +1000,74 @@ FROM raw."S_MAKT" """)
 SELECT '{MAKT_STG}', x.matnr || '/' || x.spras, x.ck581, x."_source"
 FROM ({stg}) x WHERE x.scarto IS NULL AND NOT x.in_erp""")
     return "\nUNION ALL".join(parts) or None
+
+
+# ---------------------------------------------------------------------------
+# Ordini di vendita (DM25_SD-OrdVen): committente (AG) il cui BP SAP (BU_SORT2 di BUT000) è del gruppo ZDM, cioè un
+# destinatario merci. Il cliente vero è il KUNNR di SAP_EXPORT_KNVP che ha quel BP come destinatario merci (PARVW WE,
+# KUNN2 = BP) nell'area vendite dell'ordine: sostituisce KUNNR in AG, RG e RE (SO_ZDM_ROLES) nel file per SAP
+# (prd.export_ordini_vendita_zip). Controllo CK583 (nessun cliente o più di uno; esclude l'ordine intero).
+# ---------------------------------------------------------------------------
+SO_ZDM_GROUP = "ZDM"
+SO_ZDM_ROLES = ("AG", "RG", "RE")
+
+
+def so_zdm_rows_sql(cur) -> str | None:
+    """
+    Una riga per ordine con committente ZDM, colonne: vbeln, kunnr (codice AG del file), bp (BP ZDM), cliente (BP del
+    cliente, NULL se non trovato o non univoco), n (clienti trovati), area (VKORG/VTWEG/SPART), _source.
+    None se raw.S_VBPA o ref.SAP_EXPORT_BUT000 mancano; senza SAP_EXPORT_KNVP nessun cliente è trovato.
+    """
+    if not (table_exists(cur, "raw", "S_VBPA") and table_exists(cur, "ref", "SAP_EXPORT_BUT000")):
+        return None
+    area = ("""COALESCE(TRIM(k."VKORG(*)"), '') AS vkorg, COALESCE(TRIM(k."VTWEG(*)"), '') AS vtweg,
+                 COALESCE(TRIM(k."SPART(*)"), '') AS spart"""
+            if table_exists(cur, "raw", "S_VBAK") else "'' AS vkorg, '' AS vtweg, '' AS spart")
+    join_vbak = ("""LEFT JOIN raw."S_VBAK" k ON TRIM(k."VBELN(k/*)") = TRIM(p."VBELN(k/*)")"""
+                 if table_exists(cur, "raw", "S_VBAK") else "")
+    knvp = ("""SELECT TRIM("KUNN2") AS kunn2, TRIM("VKORG") AS vkorg, TRIM("VTWEG") AS vtweg, TRIM("SPART") AS spart,
+                      COUNT(DISTINCT TRIM("KUNNR")) AS n, MIN(TRIM("KUNNR")) AS cliente
+               FROM ref."SAP_EXPORT_KNVP"
+               WHERE TRIM("PARVW") = 'WE' AND TRIM("KUNNR") <> TRIM("KUNN2") GROUP BY 1, 2, 3, 4"""
+            if table_exists(cur, "ref", "SAP_EXPORT_KNVP") else
+            "SELECT NULL::text AS kunn2, NULL AS vkorg, NULL AS vtweg, NULL AS spart, 0 AS n, NULL::text AS cliente WHERE FALSE")
+    return f"""
+SELECT * FROM (
+    WITH but AS (SELECT TRIM("BU_SORT2") AS code, COUNT(DISTINCT TRIM("PARTNER")) AS n, MIN(TRIM("PARTNER")) AS bp
+                 FROM ref."SAP_EXPORT_BUT000" WHERE COALESCE(TRIM("BU_SORT2"), '') <> '' GROUP BY 1),
+         grp AS (SELECT TRIM("PARTNER") AS bp, MIN(TRIM("BU_GROUP")) AS g FROM ref."SAP_EXPORT_BUT000" GROUP BY 1),
+         ag AS (SELECT DISTINCT ON (TRIM(p."VBELN(k/*)")) TRIM(p."VBELN(k/*)") AS vbeln,
+                       COALESCE(TRIM(p."KUNNR(k/*)"), '') AS kunnr, p."_source", {area}
+                FROM raw."S_VBPA" p {join_vbak}
+                WHERE TRIM(p."PARVW(k/*)") = 'AG' ORDER BY TRIM(p."VBELN(k/*)"), p.ctid),
+         knvp AS ({knvp})
+    SELECT ag.vbeln, ag.kunnr, but.bp, CASE WHEN knvp.n = 1 THEN knvp.cliente END AS cliente, COALESCE(knvp.n, 0) AS n,
+           ag.vkorg || '/' || ag.vtweg || '/' || ag.spart AS area, ag."_source"
+    FROM ag
+    JOIN but ON but.code = ag.kunnr AND but.n = 1
+    JOIN grp ON grp.bp = but.bp AND grp.g = '{SO_ZDM_GROUP}'
+    LEFT JOIN knvp ON knvp.kunn2 = but.bp AND knvp.vkorg = ag.vkorg AND knvp.vtweg = ag.vtweg AND knvp.spart = ag.spart
+) s"""
+
+
+def so_zdm_check_sql(cur) -> str | None:
+    """CK583: un esito per ordine con committente ZDM; object_key = VBELN/AG/KUNNR (come CK561)."""
+    rows = so_zdm_rows_sql(cur)
+    if not rows:
+        return None
+    knvp = table_exists(cur, "ref", "SAP_EXPORT_KNVP")
+    missing = ("'nessun cliente in SAP_EXPORT_KNVP con il BP come destinatario merci (WE) nell''area vendite '"
+               if knvp else "'SAP_EXPORT_KNVP non caricata: cliente collegato non ricavabile (area vendite '")
+    close = "" if knvp else " || ')'"
+    return f"""
+SELECT 'S_VBPA', x.vbeln || '/AG/' || x.kunnr,
+       CASE WHEN x.cliente IS NULL
+            THEN 'Committente (AG) [' || x.kunnr || '] con BP [' || x.bp || '] del gruppo {SO_ZDM_GROUP}: '
+                 || CASE WHEN x.n > 1 THEN x.n || ' clienti in SAP_EXPORT_KNVP con il BP come destinatario merci (WE) '
+                                          || 'nell''area vendite ' || x.area
+                         ELSE {missing} || x.area{close} END
+       END,
+       x."_source",
+       'Committente [' || x.kunnr || '] con BP [' || x.bp || '] del gruppo {SO_ZDM_GROUP}: in {", ".join(SO_ZDM_ROLES)} il cliente '
+       || COALESCE(x.cliente, '') || ' (SAP_EXPORT_KNVP)'
+FROM ({rows}) x"""

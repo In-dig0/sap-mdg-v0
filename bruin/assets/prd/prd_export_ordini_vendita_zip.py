@@ -5,16 +5,20 @@ description: >
   Genera l'archivio ZIP per SAP degli ordini di vendita aperti (flusso DM25_SD-OrdVen), con i CSV
   S_VBAK (testate), S_VBAP (posizioni), S_VBAP_COND (prezzi), S_VBEP (schedulazioni) e S_VBPA (partner).
   Partner: KUNNR(k/*) di S_VBPA è trascodificato nel BP SAP con SAP_EXPORT_BUT000, il vettore (SP) con
-  BU_SORT1 e gli altri ruoli con BU_SORT2 (codici con più BP non trascodificati); con l'opzione
+  BU_SORT1 e gli altri ruoli con BU_SORT2 (codici con più BP non trascodificati). Se il BP del committente (AG) è del
+  gruppo ZDM, in AG, RG e RE va il cliente che in SAP_EXPORT_KNVP lo ha come destinatario merci (WE) nell'area vendite
+  dell'ordine (ck_query_lib.so_zdm_rows_sql, controllo CK583); WE resta il BP ZDM. Con l'opzione
   "Codice BP originale" restano i codici del file, così come i codici senza BP se il controllo non esclude.
   Esclusioni, solo con il controllo attivo e il flag "Escludi dall'output" attivo nel catalogo
   (default: attivato), in discarded/<tabella>_discarded.xlsx con controllo e motivo:
-    - ordine intero (tutte le tabelle): CK560 senza posizioni, CK561 partner (non vettore) senza BP;
+    - ordine intero (tutte le tabelle): CK560 senza posizioni, CK561 partner (non vettore) senza BP,
+      CK582 condizione di pagamento ZTERM non in SAP_EXPORT_T052, CK583 committente ZDM senza un cliente collegato;
     - posizione con prezzo e schedulazione: CK560 incompleta, CK563 materiale non in SAP, CK564 area
       vendite non aperta, CK565 stato 07/08 in MVKE, CK567 prezzo o quantità non maggiore di zero. Se sono escluse
       tutte le posizioni è escluso anche il resto dell'ordine;
     - solo la riga del vettore (SP): CK562 vettore senza BP.
   CK566 (data di consegna passata) è solo una segnalazione.
+  Campi troncati nel file per SAP (TRUNCATE_COLS, senza spazi iniziali e finali): ZZIHREZ_E di S_VBAP a 12 caratteri.
   Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
 depends:
   - ingestion.ingest_xlsx_to_ref
@@ -26,6 +30,8 @@ depends:
   - stg.ck565_so_materiale_stato_sap
   - stg.ck566_so_consegna_passata
   - stg.ck567_so_prezzo_quantita
+  - stg.ck582_so_zterm_t052
+  - stg.ck583_so_committente_zdm
 @bruin """
 
 import os
@@ -38,6 +44,8 @@ import sys
 import psycopg2
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "stg"))
+from ck_query_lib import SO_ZDM_ROLES, so_zdm_rows_sql
 from prd_output_lib import output_zip_path, original_codes
 from prd_discard_lib import add_discards, flush_discards, reset_discards
 from prd_merge_lib import exclusion_enabled
@@ -55,9 +63,11 @@ from mdg_env import DB_CONFIG, OUT_MDG  # noqa: E402
 OUTPUT_DIR = OUT_MDG
 AUDIT_COLS = {"_source", "_loaded_at", "_status", "_zip_source", "_xlsx_source"}
 MASTER_TABLE, ITEM_TABLE, PARTNER_TABLE = "S_VBAK", "S_VBAP", "S_VBPA"
+# Tabella -> {campo: lunghezza massima} nel file per SAP (il nome del campo è senza (k/*) e (*))
+TRUNCATE_COLS = {"S_VBAP": {"ZZIHREZ_E": 12}}
 RAW_TABLES = [MASTER_TABLE, ITEM_TABLE, "S_VBAP_COND", "S_VBEP", PARTNER_TABLE]
 # Controlli con esclusione dall'output, nell'ordine in cui è attribuito il motivo
-CHECKS     = ["CK560", "CK561", "CK562", "CK563", "CK564", "CK565", "CK567"]
+CHECKS     = ["CK560", "CK561", "CK562", "CK563", "CK564", "CK565", "CK567", "CK582", "CK583"]
 CARRIER    = "SP"   # ruolo partner del vettore
 
 
@@ -113,7 +123,7 @@ def get_excluded(cur) -> tuple[dict, dict, dict]:
         """, (check_id, check_id))
         rows = cur.fetchall()
         for table, key, message in rows:
-            parts, hit = key.split("/"), (check_id, message)
+            parts, hit = [p.strip() for p in key.split("/")], (check_id, message)
             if check_id == "CK562":
                 partners.setdefault(tuple(parts), hit)
             elif table in (MASTER_TABLE, PARTNER_TABLE):
@@ -124,6 +134,18 @@ def get_excluded(cur) -> tuple[dict, dict, dict]:
     return orders, items, partners
 
 
+def get_zdm_customers(cur) -> dict:
+    """Ordine (VBELN) con committente del gruppo ZDM -> cliente SAP da scrivere in AG, RG e RE (solo se univoco)."""
+    sql = so_zdm_rows_sql(cur)
+    if not sql:
+        return {}
+    cur.execute(f"SELECT vbeln, cliente FROM ({sql}) x")
+    rows = cur.fetchall()
+    found = {vbeln: cliente for vbeln, cliente in rows if cliente}
+    log.info("  Committenti ZDM: %d ordini, %d con il cliente collegato in SAP_EXPORT_KNVP", len(rows), len(found))
+    return found
+
+
 def sanitize(val):
     if val is None: return ""
     if isinstance(val, float) and math.isnan(val): return ""
@@ -131,7 +153,7 @@ def sanitize(val):
     return val
 
 
-def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map) -> tuple[bytes, int]:
+def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map, zdm_map) -> tuple[bytes, int]:
     """(contenuto dello ZIP, numero di ordini esportati)."""
     orders, items, partners = dict(excluded[0]), excluded[1], excluded[2]
     data = {}
@@ -168,16 +190,27 @@ def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map) -
                     hit = partners.get((order, field(cols, row, "PARVW"), field(cols, row, "KUNNR")))
                 return hit
 
-            out, dropped, n_trans = [], {}, 0
+            cut = {i: TRUNCATE_COLS[table][c.split("(")[0]] for i, c in enumerate(cols)
+                   if c.split("(")[0] in TRUNCATE_COLS.get(table, {})}
+            out, dropped, n_trans, n_cut, n_zdm = [], {}, 0, 0, 0
             for row in data[table]:
                 hit = hit_of(row)
                 if hit:
                     dropped.setdefault(hit[0], []).append(row)
                     continue
                 row = [sanitize(v) for v in row]
+                for i, size in cut.items():
+                    if isinstance(row[i], str):
+                        value = row[i].strip()
+                        n_cut += len(value) > size
+                        row[i] = value[:size]
                 if table == PARTNER_TABLE:
-                    bp_map = carrier_map if field(cols, row, "PARVW") == CARRIER else customer_map
+                    role = field(cols, row, "PARVW")
+                    bp_map = carrier_map if role == CARRIER else customer_map
                     bp = bp_map.get(field(cols, row, "KUNNR"))
+                    if role in SO_ZDM_ROLES and field(cols, row, "VBELN") in zdm_map:
+                        bp = zdm_map[field(cols, row, "VBELN")]   # cliente del destinatario merci ZDM
+                        n_zdm += 1
                     if bp:
                         row[next(i for i, c in enumerate(cols) if c.split("(")[0] == "KUNNR")] = bp
                         n_trans += 1
@@ -192,9 +225,11 @@ def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map) -
                 writer.writerow(cols)
                 writer.writerows(out)
                 zf.writestr(f"{table}.csv", text.getvalue().encode("utf-8"))
-            log.info("  + raw.%s: %d righe esportate, %d escluse dai controlli%s", table, len(out),
+            log.info("  + raw.%s: %d righe esportate, %d escluse dai controlli%s%s", table, len(out),
                      len(data[table]) - len(out),
-                     f", {n_trans} partner trascodificati nel BP SAP" if table == PARTNER_TABLE else "")
+                     f", {n_trans} partner trascodificati nel BP SAP ({n_zdm} con il cliente del committente ZDM)"
+                     if table == PARTNER_TABLE else "",
+                     f", {n_cut} valori troncati ({', '.join(cols[i] for i in cut)})" if n_cut else "")
     return buf.getvalue(), n_orders
 
 
@@ -216,11 +251,13 @@ def main():
             keep_legacy = original_codes()
             carrier_map  = {} if keep_legacy else get_bp_map(cur, "BU_SORT1")
             customer_map = {} if keep_legacy else get_bp_map(cur, "BU_SORT2")
+            zdm_map      = {} if keep_legacy else get_zdm_customers(cur)
             excluded = get_excluded(cur)
             cur.execute(f'SELECT DISTINCT "_source" FROM raw.{q(MASTER_TABLE)} WHERE "_source" IS NOT NULL ORDER BY 1')
             for (source_name,) in cur.fetchall():
                 log.info("=== Generazione ZIP: %s ===", source_name)
-                zip_bytes, n_orders = build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map)
+                zip_bytes, n_orders = build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map,
+                                               zdm_map)
                 output_path = output_zip_path(OUTPUT_DIR, source_name)   # rimuove anche il precedente
                 if n_orders == 0:
                     log.warning("  ✗  %s: nessun ordine da esportare — ZIP non generato", source_name)

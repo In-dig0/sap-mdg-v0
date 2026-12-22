@@ -83,6 +83,8 @@ depends:
   - stg.ck579_stock_logico_partita_mancante
   - stg.ck580_stock_materiale_in_marc
   - stg.ck581_materiali_descrizione_lunghezza
+  - stg.ck582_so_zterm_t052
+  - stg.ck583_so_committente_zdm
 @bruin """
 
 import os

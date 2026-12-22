@@ -99,6 +99,8 @@ depends:
   - stg.ck579_stock_logico_partita_mancante
   - stg.ck580_stock_materiale_in_marc
   - stg.ck581_materiali_descrizione_lunghezza
+  - stg.ck582_so_zterm_t052
+  - stg.ck583_so_committente_zdm
   - stg.ck526_inforecord_lifnr_sap
   - stg.ck421_inforecord_scales_cond
   - stg.ck422_customer_partner_riferimento

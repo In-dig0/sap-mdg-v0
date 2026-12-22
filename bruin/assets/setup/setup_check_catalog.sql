@@ -761,6 +761,14 @@ VALUES
      'MAT','S_MAKT + S_MAKT_STG','MAKTX(*)',
      NULL,'Error','FORMAT',TRUE,NOW()),
 
+    ('CK582','Ordini di vendita: la condizione di pagamento è obbligatoria e deve esistere in SAP',
+     'SO','S_VBAK','ZTERM',
+     'ref.SAP_EXPORT_T052 (ZTERM)','Error','SAP_REF',TRUE,NOW()),
+
+    ('CK583','Ordini di vendita: se il committente è un destinatario merci (BP del gruppo ZDM) deve avere un solo cliente collegato in SAP',
+     'SO','S_VBPA','KUNNR (AG)',
+     'SAP_EXPORT_BUT000 (BU_SORT2, BU_GROUP) + SAP_EXPORT_KNVP (KUNNR, PARVW WE, KUNN2)','Error','SAP_REF',TRUE,NOW()),
+
     -- EXT_REF — CK801-CK804 (mancanti nella versione precedente)
     ('CK801','Clienti e destinatari merci: la partita IVA UE o britannica deve risultare valida (verifica online VIES / HMRC)',
      'BP','S_CUST_TAXNUMBERS#ZBP-CodiciFisc + S_CUST_TAXNUMBERS#ZDM-CodiciFisc','TAXNUM(*)',
@@ -829,7 +837,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK5
 --   CK554 cliente senza BP, CK555 materiale non in SAP, CK556 area vendite non aperta e CK557 prezzo
 --   non maggiore di zero dei prezzi cliente ZPPC (prd.export_prezzi_cliente_zip): default attivato.
 --   CK558 scaglioni ZPPC con prezzo zero (esclusa solo la riga dello scaglione): default attivato.
---   CK560-CK565 e CK567 ordini di vendita (prd.export_ordini_vendita_zip): CK561 esclude l'ordine intero,
+--   CK560-CK565, CK567, CK582 e CK583 ordini di vendita (prd.export_ordini_vendita_zip): CK561, CK582 e CK583 escludono
+--   l'ordine intero,
 --   CK562 solo la riga del vettore, gli altri la posizione (o l'ordine senza posizioni): default attivato.
 --   CK568 fornitore senza BP, CK569 materiale e CK570 coppia senza info record dell'origine preferenziale
 --   (prd.export_origine_inforecord_xlsx): default attivato.
@@ -852,7 +861,7 @@ SET exclude_supported = check_id IN (
         'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
         'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
         'CK568', 'CK569', 'CK570', 'CK573', 'CK574', 'CK575',
-        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581'),
+        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581', 'CK582', 'CK583'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -865,4 +874,4 @@ SET exclude_supported = check_id IN (
         'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
         'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
         'CK568', 'CK569', 'CK570', 'CK573', 'CK574', 'CK575',
-        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581');
+        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581', 'CK582', 'CK583');

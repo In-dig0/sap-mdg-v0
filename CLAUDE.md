@@ -215,10 +215,13 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
 - Ordini di vendita aperti (`DM25_SD-OrdVen.zip`: `S_VBAK`, `S_VBAP`, `S_VBAP_COND`, `S_VBEP`, `S_VBPA`; le righe di
   `S_VBPA` hanno un separatore finale in più, tolto in ingestione, `TRAILING_SEPARATOR_TABLES`): controlli CK560
   (completezza tra le tabelle), CK561 (partner con un BP in BUT000 per `BU_SORT2`; esclude l'ordine intero), CK562
-  (vettore `SP` con un BP per `BU_SORT1`; esclude solo la riga SP), CK563 (materiale in MARC nella divisione), CK564
+  (vettore `SP` con un BP per `BU_SORT1`; esclude solo la riga SP), CK582 (`ZTERM` di `S_VBAK` in `SAP_EXPORT_T052`; esclude l'ordine intero), CK583 (committente con BP
+  del gruppo ZDM: un solo cliente in `SAP_EXPORT_KNVP` con il BP come destinatario merci WE nell'area vendite dell'ordine,
+  scritto in AG, RG e RE; esclude l'ordine intero), CK563 (materiale in MARC nella divisione), CK564
   (area vendite in MVKE), CK565 (stato 07/08, `VMSTA` di MVKE), CK567 (prezzo e quantità maggiori di zero), tutti Error con esclusione
   dall'output attiva di default (della posizione, o dell'ordine se non ne restano); CK566 (data di consegna passata)
-  solo Warning. Export `prd.export_ordini_vendita_zip` (ZIP) con `KUNNR` trascodificato nel BP SAP.
+  solo Warning. Export `prd.export_ordini_vendita_zip` (ZIP) con `KUNNR` trascodificato nel BP SAP e `ZZIHREZ_E` di `S_VBAP`
+  senza spazi e troncato a 12 caratteri (`TRUNCATE_COLS`).
 - Origine preferenziale negli info record acquisti (`ORIGINE_MERCI_2026_2027_ENTRATE_2025.zip` con il CSV dello
   stesso nome, `ck_query_lib.ORIGIN_TABLE`: se il nome del file cambia va aggiornato lì): Excel
   `excel/MASS_Integrazione_EINA_MDGOUT_…` per l'aggiornamento massivo di EINA (`prd.export_origine_inforecord_xlsx`).
