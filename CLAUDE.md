@@ -221,7 +221,11 @@ Messaggi di commit in italiano, stile Conventional Commits (`feat:`, `fix:`, `ch
   (area vendite in MVKE), CK565 (stato 07/08, `VMSTA` di MVKE), CK567 (prezzo e quantità maggiori di zero), tutti Error con esclusione
   dall'output attiva di default (della posizione, o dell'ordine se non ne restano); CK566 (data di consegna passata)
   solo Warning. Export `prd.export_ordini_vendita_zip` (ZIP) con `KUNNR` trascodificato nel BP SAP e `ZZIHREZ_E` di `S_VBAP`
-  senza spazi e troncato a 12 caratteri (`TRUNCATE_COLS`).
+  senza spazi e troncato a 12 caratteri (`TRUNCATE_COLS`). Data cardine (solo nel file per SAP): con
+  `ZZ1_MILESTONEDATEASSIG_SDI` valorizzata lo stato `ZZ1_MILESTONEDATESTATU_SDI` è `A` e `ZZ1_DATACONSEGNACLIENT_SDI` è
+  uguale alla data cardine; se la data cardine è successiva alla data di riferimento dell'ambiente (`so_ref_date` di
+  `cfg.environments`, pagina Ambienti SAP, letta con `mdg_env.env_setting`; vuota = regola non applicata) i sei campi
+  `ZZ1_*` della data cardine sono vuoti (`MILESTONE_CLEAR`).
 - Origine preferenziale negli info record acquisti (`ORIGINE_MERCI_2026_2027_ENTRATE_2025.zip` con il CSV dello
   stesso nome, `ck_query_lib.ORIGIN_TABLE`: se il nome del file cambia va aggiornato lì): Excel
   `excel/MASS_Integrazione_EINA_MDGOUT_…` per l'aggiornamento massivo di EINA (`prd.export_origine_inforecord_xlsx`).

@@ -7,6 +7,8 @@ copia da un ambiente esistente, modifica e disattivazione. Il registro è in Fas
 (/environments, database comune); ogni ambiente ha il suo database e le sue cartelle.
 """
 
+from datetime import datetime
+
 import pandas as pd
 import requests
 import streamlit as st
@@ -39,15 +41,29 @@ def api_error(e: Exception) -> str:
     return str(e)
 
 
+def iso_to_it(value: str) -> str:
+    """AAAA-MM-GG -> GG/MM/AAAA."""
+    return datetime.strptime(value, "%Y-%m-%d").strftime("%d/%m/%Y")
+
+
+def it_to_iso(value: str) -> str:
+    """GG/MM/AAAA -> AAAA-MM-GG; vuoto -> "" (data cancellata). ValueError se non valida."""
+    value = value.strip()
+    return datetime.strptime(value, "%d/%m/%Y").strftime("%Y-%m-%d") if value else ""
+
+
 envs = list_environments()
 
 # ── Elenco ─────────────────────────────────────────────────────────────────
 st.subheader("Ambienti registrati")
 if envs:
-    df = pd.DataFrame(envs)[["env_id", "description", "color", "active", "db_name", "created_at"]]
+    df = pd.DataFrame(envs).reindex(columns=["env_id", "description", "color", "active", "so_ref_date",
+                                             "db_name", "created_at"])
     df["created_at"] = pd.to_datetime(df["created_at"]).dt.strftime("%d/%m/%Y %H:%M")
+    df["so_ref_date"] = df["so_ref_date"].map(lambda v: iso_to_it(v) if isinstance(v, str) else "")
     st.dataframe(df.rename(columns={"env_id": "Ambiente", "description": "Descrizione", "color": "Colore",
-                                    "active": "Attivo", "db_name": "Database", "created_at": "Creato il"}),
+                                    "active": "Attivo", "so_ref_date": "Data rif. ordini vendita",
+                                    "db_name": "Database", "created_at": "Creato il"}),
                  use_container_width=True, hide_index=True)
 else:
     st.info("Nessun ambiente registrato: le pagine lavorano sull'ambiente predefinito (database mdg).")
@@ -98,11 +114,22 @@ if envs:
         new_active = c3.checkbox("Attivo", value=bool(cur.get("active")),
                                  help="Un ambiente disattivato non compare nel selettore e non si può "
                                       "avviare la pipeline; database e cartelle restano.")
+        new_ref = st.text_input(
+            "Data di riferimento ordini di vendita", value=iso_to_it(cur["so_ref_date"]) if cur.get("so_ref_date") else "",
+            placeholder="gg/mm/aaaa",
+            help="Flusso DM25: le posizioni con la data cardine (ZZ1_MILESTONEDATEASSIG_SDI) successiva a questa "
+                 "data escono senza i campi della data cardine. Vuota: regola non applicata. "
+                 "Vale dal prossimo run della pipeline.")
         st.caption("Cartelle: " + ", ".join(cur.get("folders", [])))
         if st.form_submit_button("Salva"):
             try:
+                ref = it_to_iso(new_ref)
+            except ValueError:
+                st.error(f"Data di riferimento non valida: {new_ref} (formato gg/mm/aaaa)")
+                st.stop()
+            try:
                 r = requests.patch(f"{API_BASE}/environments/{sel}", timeout=10, json={
-                    "description": new_desc, "color": new_color, "active": new_active})
+                    "description": new_desc, "color": new_color, "active": new_active, "so_ref_date": ref})
                 r.raise_for_status()
                 list_environments.clear()
                 st.success(f"Ambiente {sel} aggiornato")

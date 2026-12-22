@@ -80,3 +80,28 @@ def template_file(name: str, env: str = MDG_ENV) -> str | None:
 # Stato dei controlli (attivo, "Escludi dall'output") scritto dalla pagina Check Catalog
 CHECK_STATES_FILE = os.path.join(
     CONFIG_DIR, "check_states.json" if IS_DEFAULT else f"check_states_{MDG_ENV}.json")
+
+
+def env_setting(column: str):
+    """
+    Valore di una colonna del registro degli ambienti (cfg.environments del database comune) per
+    l'ambiente del run; None per l'ambiente DEFAULT, se l'ambiente o la colonna non ci sono.
+    """
+    if IS_DEFAULT:
+        return None
+    import psycopg2
+    from psycopg2 import sql
+    try:
+        conn = psycopg2.connect(**{**DB_CONFIG, "dbname": db_name(DEFAULT_ENV)})
+    except psycopg2.Error:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute(sql.SQL("SELECT {} FROM cfg.environments WHERE env_id = %s").format(sql.Identifier(column)),
+                        (MDG_ENV,))
+            row = cur.fetchone()
+            return row[0] if row else None
+    except psycopg2.Error:
+        return None
+    finally:
+        conn.close()

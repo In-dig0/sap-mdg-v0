@@ -9,7 +9,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Optional
@@ -714,6 +714,9 @@ def ensure_env_registry(cur):
             db_name     VARCHAR(63)  NOT NULL,
             created_at  TIMESTAMP    NOT NULL DEFAULT LOCALTIMESTAMP
         )""")
+    # Data di riferimento degli ordini di vendita (DM25): posizioni con data cardine successiva
+    # esportate senza i campi della data cardine (prd.export_ordini_vendita_zip); NULL = regola non applicata
+    cur.execute("ALTER TABLE cfg.environments ADD COLUMN IF NOT EXISTS so_ref_date DATE")
 
 
 def database_exists(dbname: str) -> bool:
@@ -811,16 +814,20 @@ class EnvironmentUpdate(BaseModel):
     description: Optional[str]  = None
     color:       Optional[str]  = None
     active:      Optional[bool] = None
+    # Data di riferimento degli ordini di vendita, AAAA-MM-GG; "" la cancella
+    so_ref_date: Optional[str]  = None
 
 
 def _environment_rows(cur) -> list[dict]:
-    cur.execute("""SELECT env_id, sap_system, sap_client, description, color, active, db_name, created_at
+    cur.execute("""SELECT env_id, sap_system, sap_client, description, color, active, db_name, created_at,
+                          so_ref_date
                    FROM cfg.environments ORDER BY sap_system, sap_client""")
     cols = [d[0] for d in cur.description]
     rows = []
     for r in cur.fetchall():
         row = dict(zip(cols, r))
         row["created_at"] = row["created_at"].isoformat() if row["created_at"] else None
+        row["so_ref_date"] = row["so_ref_date"].isoformat() if row["so_ref_date"] else None
         row["folders"] = [str(p) for p in env_folders(row["env_id"])]
         rows.append(row)
     return rows
@@ -907,9 +914,18 @@ def _set_database(dbname: str, create: bool):
 
 @app.patch("/environments/{env_id}", tags=["Ambienti"])
 def update_environment(env_id: str, req: EnvironmentUpdate):
-    """Modifica descrizione, colore o stato (attivo/disattivato) di un ambiente. Nessuna cancellazione."""
+    """
+    Modifica descrizione, colore, stato (attivo/disattivato) o data di riferimento degli ordini di
+    vendita (so_ref_date, AAAA-MM-GG; "" la cancella) di un ambiente. Nessuna cancellazione.
+    """
     env = env_id.strip().upper()
     fields = {k: v for k, v in req.model_dump().items() if v is not None}
+    if "so_ref_date" in fields:
+        value = fields["so_ref_date"].strip()
+        try:
+            fields["so_ref_date"] = date.fromisoformat(value) if value else None
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Data di riferimento non valida: {value} (attesa AAAA-MM-GG)")
     if not fields:
         raise HTTPException(status_code=422, detail="Nessun campo da modificare")
     conn = get_db_connection(common=True)

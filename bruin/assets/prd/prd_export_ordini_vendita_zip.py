@@ -19,6 +19,10 @@ description: >
     - solo la riga del vettore (SP): CK562 vettore senza BP.
   CK566 (data di consegna passata) è solo una segnalazione.
   Campi troncati nel file per SAP (TRUNCATE_COLS, senza spazi iniziali e finali): ZZIHREZ_E di S_VBAP a 12 caratteri.
+  Data cardine nel file per SAP (S_VBAP, solo output): con ZZ1_MILESTONEDATEASSIG_SDI valorizzata lo stato
+  ZZ1_MILESTONEDATESTATU_SDI è "A"; ZZ1_DATACONSEGNACLIENT_SDI è uguale alla data cardine. Se la data cardine è
+  successiva alla data di riferimento dell'ambiente (so_ref_date di cfg.environments, pagina Ambienti SAP; vuota =
+  regola non applicata) i sei campi ZZ1_INITIALREQUESTDATE_SDI ... ZZ1_DATACONSEGNACLIENT_SDI (MILESTONE_CLEAR) sono vuoti.
   Output: /project/datalake/out_source_mdg/<_source>_MDGOUT_<YYYYMMDD_HHMI>.zip
 depends:
   - ingestion.ingest_xlsx_to_ref
@@ -58,13 +62,20 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from mdg_env import DB_CONFIG, OUT_MDG  # noqa: E402
+from mdg_env import DB_CONFIG, OUT_MDG, env_setting  # noqa: E402
 
 OUTPUT_DIR = OUT_MDG
 AUDIT_COLS = {"_source", "_loaded_at", "_status", "_zip_source", "_xlsx_source"}
 MASTER_TABLE, ITEM_TABLE, PARTNER_TABLE = "S_VBAK", "S_VBAP", "S_VBPA"
 # Tabella -> {campo: lunghezza massima} nel file per SAP (il nome del campo è senza (k/*) e (*))
 TRUNCATE_COLS = {"S_VBAP": {"ZZIHREZ_E": 12}}
+# Data cardine delle posizioni (S_VBAP): stato, data di consegna al cliente e campi svuotati dopo la data
+# di riferimento dell'ambiente (cfg.environments.so_ref_date)
+MILESTONE_DATE, MILESTONE_STATUS, DELIVERY_DATE = ("ZZ1_MILESTONEDATEASSIG_SDI", "ZZ1_MILESTONEDATESTATU_SDI",
+                                                   "ZZ1_DATACONSEGNACLIENT_SDI")
+MILESTONE_SET_STATUS = "A"
+MILESTONE_CLEAR = ["ZZ1_INITIALREQUESTDATE_SDI", "ZZ1_MILESTONEUSERASSI_SDI", "ZZ1_MILESTONEDATEENTRY_SDI",
+                   MILESTONE_DATE, MILESTONE_STATUS, DELIVERY_DATE]
 RAW_TABLES = [MASTER_TABLE, ITEM_TABLE, "S_VBAP_COND", "S_VBEP", PARTNER_TABLE]
 # Controlli con esclusione dall'output, nell'ordine in cui è attribuito il motivo
 CHECKS     = ["CK560", "CK561", "CK562", "CK563", "CK564", "CK565", "CK567", "CK582", "CK583"]
@@ -146,6 +157,30 @@ def get_zdm_customers(cur) -> dict:
     return found
 
 
+def milestone_rules(cols, ref_date):
+    """
+    Regole della data cardine per le righe di S_VBAP: restituisce una funzione che modifica la riga
+    (lista) e risponde "svuotata", "impostata" o None; None se il file non ha i campi.
+    ref_date: data di riferimento dell'ambiente (date) o None.
+    """
+    idx = {c.split("(")[0]: i for i, c in enumerate(cols)}
+    if not all(c in idx for c in MILESTONE_CLEAR):
+        return None
+    ref = ref_date.strftime("%Y%m%d") if ref_date else None
+
+    def apply(row):
+        milestone = str(row[idx[MILESTONE_DATE]] or "").strip()
+        if milestone:
+            row[idx[MILESTONE_STATUS]] = MILESTONE_SET_STATUS
+        row[idx[DELIVERY_DATE]] = milestone
+        if ref and len(milestone) == 8 and milestone.isdigit() and milestone > ref:
+            for c in MILESTONE_CLEAR:
+                row[idx[c]] = ""
+            return "svuotata"
+        return "impostata" if milestone else None
+    return apply
+
+
 def sanitize(val):
     if val is None: return ""
     if isinstance(val, float) and math.isnan(val): return ""
@@ -153,7 +188,8 @@ def sanitize(val):
     return val
 
 
-def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map, zdm_map) -> tuple[bytes, int]:
+def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map, zdm_map,
+              ref_date=None) -> tuple[bytes, int]:
     """(contenuto dello ZIP, numero di ordini esportati)."""
     orders, items, partners = dict(excluded[0]), excluded[1], excluded[2]
     data = {}
@@ -193,6 +229,8 @@ def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map, z
             cut = {i: TRUNCATE_COLS[table][c.split("(")[0]] for i, c in enumerate(cols)
                    if c.split("(")[0] in TRUNCATE_COLS.get(table, {})}
             out, dropped, n_trans, n_cut, n_zdm = [], {}, 0, 0, 0
+            milestone = milestone_rules(cols, ref_date) if table == ITEM_TABLE else None
+            n_milestone = {"impostata": 0, "svuotata": 0}
             for row in data[table]:
                 hit = hit_of(row)
                 if hit:
@@ -204,6 +242,10 @@ def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map, z
                         value = row[i].strip()
                         n_cut += len(value) > size
                         row[i] = value[:size]
+                if milestone:
+                    outcome = milestone(row)
+                    if outcome:
+                        n_milestone[outcome] += 1
                 if table == PARTNER_TABLE:
                     role = field(cols, row, "PARVW")
                     bp_map = carrier_map if role == CARRIER else customer_map
@@ -230,6 +272,13 @@ def build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map, z
                      f", {n_trans} partner trascodificati nel BP SAP ({n_zdm} con il cliente del committente ZDM)"
                      if table == PARTNER_TABLE else "",
                      f", {n_cut} valori troncati ({', '.join(cols[i] for i in cut)})" if n_cut else "")
+            if milestone:
+                log.info("  [DATA CARDINE] S_VBAP: stato '%s' e data di consegna al cliente dalla data cardine su %d "
+                         "posizioni; %d posizioni con data cardine successiva al %s, campi della data cardine vuoti",
+                         MILESTONE_SET_STATUS, n_milestone["impostata"], n_milestone["svuotata"],
+                         ref_date.strftime("%d/%m/%Y") if ref_date else "(data di riferimento non impostata)")
+            elif table == ITEM_TABLE:
+                log.warning("  [DATA CARDINE] S_VBAP senza i campi %s — regole non applicate", ", ".join(MILESTONE_CLEAR))
     return buf.getvalue(), n_orders
 
 
@@ -253,11 +302,14 @@ def main():
             customer_map = {} if keep_legacy else get_bp_map(cur, "BU_SORT2")
             zdm_map      = {} if keep_legacy else get_zdm_customers(cur)
             excluded = get_excluded(cur)
+            ref_date = env_setting("so_ref_date")
+            log.info("  Data di riferimento degli ordini di vendita (Ambienti SAP): %s",
+                     ref_date.strftime("%d/%m/%Y") if ref_date else "non impostata")
             cur.execute(f'SELECT DISTINCT "_source" FROM raw.{q(MASTER_TABLE)} WHERE "_source" IS NOT NULL ORDER BY 1')
             for (source_name,) in cur.fetchall():
                 log.info("=== Generazione ZIP: %s ===", source_name)
                 zip_bytes, n_orders = build_zip(cur, source_name, cols_map, excluded, carrier_map, customer_map,
-                                               zdm_map)
+                                               zdm_map, ref_date)
                 output_path = output_zip_path(OUTPUT_DIR, source_name)   # rimuove anche il precedente
                 if n_orders == 0:
                     log.warning("  ✗  %s: nessun ordine da esportare — ZIP non generato", source_name)
