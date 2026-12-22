@@ -8,7 +8,8 @@ description: >
   migrato in SAP nella divisione WERKS (ref.SAP_EXPORT_MARC, MATNR + WERKS).
   Il codice materiale SAP è uguale a quello del vecchio ERP (confronto senza spazi iniziali
   e finali). Assente: Warning, in SAP la migrazione andrebbe in errore.
-  Solo segnalazione: le posizioni sono comunque esportate (prd.export_ordini_acquisto_zip).
+  Con il flag "Escludi dall'output" (attivo di default) la posizione, con le righe collegate, non è
+  esportata (prd.export_ordini_acquisto_zip); l'ordine rimasto senza posizioni è escluso per intero.
   Posizioni senza materiale escluse
   dal controllo. Un esito per posizione. Saltato se SAP_EXPORT_MARC non è caricata.
 @bruin """

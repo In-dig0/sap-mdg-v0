@@ -848,6 +848,8 @@ DELETE FROM stg.check_catalog WHERE check_id IN ('CK202', 'CK204', 'CK029', 'CK5
 --   CK579 partita mancante delle giacenze logiche (prd.export_stock_logico_zip): default attivato.
 --   CK581 descrizione del materiale oltre 40 caratteri (prd.export_materiali_zip, esclusa solo la riga di
 --   S_MAKT): default attivato.
+--   CK520 materiale non nell'anagrafica dell'ERP e CK529 materiale non in SAP degli ordini di acquisto
+--   (prd.export_ordini_acquisto_zip: posizione con le righe collegate, ordine senza posizioni): default attivato.
 UPDATE stg.check_catalog
 SET exclude_supported = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
@@ -861,7 +863,7 @@ SET exclude_supported = check_id IN (
         'CK549', 'CK550', 'CK551', 'CK552', 'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
         'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
         'CK568', 'CK569', 'CK570', 'CK573', 'CK574', 'CK575',
-        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581', 'CK582', 'CK583'),
+        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581', 'CK582', 'CK583', 'CK520', 'CK529'),
     exclude_output = check_id IN (
         'CK034', 'CK506', 'CK511', 'CK525',
         'CK051', 'CK052', 'CK402', 'CK418', 'CK420',
@@ -874,4 +876,4 @@ SET exclude_supported = check_id IN (
         'CK554', 'CK555', 'CK556', 'CK557', 'CK558',
         'CK560', 'CK561', 'CK562', 'CK563', 'CK564', 'CK565', 'CK567',
         'CK568', 'CK569', 'CK570', 'CK573', 'CK574', 'CK575',
-        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581', 'CK582', 'CK583');
+        'CK576', 'CK577', 'CK578', 'CK579', 'CK580', 'CK581', 'CK582', 'CK583', 'CK520', 'CK529');

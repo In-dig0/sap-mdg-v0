@@ -7,6 +7,8 @@ description: >
   CK520 — CROSS_SOURCE: Ordini di acquisto (S_EKPO): il materiale MATNR deve essere presente
   nell'anagrafica materiali (S_MARA) ed esteso al plant WERKS della posizione (S_MARC).
   Le posizioni senza materiale non sono controllate. Un esito per posizione.
+  Con il flag "Escludi dall'output" (attivo di default) la posizione, con le righe collegate, non è
+  esportata (prd.export_ordini_acquisto_zip); l'ordine rimasto senza posizioni è escluso per intero.
 @bruin """
 
 import os

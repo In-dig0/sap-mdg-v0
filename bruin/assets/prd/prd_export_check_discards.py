@@ -68,6 +68,8 @@ depends:
   - stg.ck561_so_cliente_in_sap
   - stg.ck562_so_vettore_in_sap
   - stg.ck563_so_materiale_in_sap
+  - stg.ck520_po_materiale_marc
+  - stg.ck529_po_materiale_in_sap_marc
   - stg.ck564_so_area_vendite_materiale
   - stg.ck565_so_materiale_stato_sap
   - stg.ck567_so_prezzo_quantita
